@@ -192,6 +192,7 @@ class Camera:
     async def sync(self) -> str:
         if self.store is None:
             raise CameraError("No photo folder set")
+        await self.store.check()  # before waking the camera for nothing
         self.on_update(status=tr("Waking the camera"))
         ssid, password = await self._start_wifi()
         self.on_update(status=tr("Connecting to the camera"))

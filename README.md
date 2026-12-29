@@ -13,7 +13,7 @@ What a sync does:
 1. Wakes the camera over Bluetooth and switches its Wi-Fi on.
 2. Borrows the host's Wi-Fi through NetworkManager. Home Assistant itself must be on a
    network cable; the app refuses to run otherwise.
-3. Copies new photos to `/media/ricoh-gr`. **Nothing is ever deleted from the camera.**
+3. Copies new photos to the media folder or a network drive. **Nothing is ever deleted from the camera.**
 4. Lets the camera switch off and gives the Wi-Fi back.
 
 It syncs on demand, and by itself when the camera returns after having been away for an hour.

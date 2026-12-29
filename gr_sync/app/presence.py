@@ -55,10 +55,12 @@ class Presence:
             log.info("Camera not seen for %d minutes", self.away_after // 60)
         return self.due is not None and now >= self.due
 
-    def synced(self, ok: bool, now: float) -> None:
+    def synced(self, ok: bool, now: float, camera_used: bool = True) -> None:
         """Any sync counts, also one started by hand."""
         if ok:
             self.away, self.due, self.last_seen = False, None, now
+        elif self.due is not None and not camera_used:
+            self.due = now + RETRY  # the folder was unavailable: costs nothing, keep trying
         elif self.due is not None:
             self.tries += 1
             self.due = now + RETRY if self.tries < RETRIES else None

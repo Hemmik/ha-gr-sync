@@ -32,10 +32,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;border-top:1px s
 <button class="main" id="ok">Confirm</button>
 <button type="button" id="no">No match</button>
 </form>
+<p id="folder"></p>
 <p id="result" role="status"></p>
 <pre id="log"></pre>
 <script>
-const NL={'Loading...':'Laden...','Pair':'Koppelen','Copy photos':"Foto's ophalen",'Stop':'Stoppen','Read battery':'Accu uitlezen','Wake camera':'Camera wekken','Forget':'Vergeten','Confirm':'Bevestigen','No match':'Klopt niet','Six-digit code':'Code van zes cijfers','No connection to the app':'Geen verbinding met de app','Busy':'Bezig','Paired with ':'Gekoppeld met ','Not paired yet':'Nog niet gekoppeld','Are you sure?':'Zeker weten?','Enter the code on the camera screen within 30 seconds:':'Vul binnen 30 seconden de code van het camerascherm in:','Does the camera show this code too? ':'Staat deze code ook op de camera? '};
+const NL={'Photos go to the network drive ':"Foto's gaan naar de netwerkschijf ",'Photos go to the media folder ':"Foto's gaan naar de mediamap ",'Photo folder ':'Fotomap ','Loading...':'Laden...','Pair':'Koppelen','Copy photos':"Foto's ophalen",'Stop':'Stoppen','Read battery':'Accu uitlezen','Wake camera':'Camera wekken','Forget':'Vergeten','Confirm':'Bevestigen','No match':'Klopt niet','Six-digit code':'Code van zes cijfers','No connection to the app':'Geen verbinding met de app','Busy':'Bezig','Paired with ':'Gekoppeld met ','Not paired yet':'Nog niet gekoppeld','Are you sure?':'Zeker weten?','Enter the code on the camera screen within 30 seconds:':'Vul binnen 30 seconden de code van het camerascherm in:','Does the camera show this code too? ':'Staat deze code ook op de camera? '};
 const nl=(navigator.language||'').toLowerCase().startsWith('nl'),t=x=>nl&&NL[x]||x;
 document.documentElement.lang=nl?'nl':'en';
 document.querySelectorAll('button,#status').forEach(e=>e.textContent=t(e.textContent));
@@ -48,6 +49,7 @@ async function tick(){
   document.querySelectorAll('[data-a]').forEach(b=>b.disabled=!!s.busy||(b.classList.contains('need')&&!s.paired));
   $('pair').hidden=s.paired;$('stop').hidden=s.busy!=='sync';
   $('result').textContent=s.result;$('result').className=s.ok?'':'bad';
+  const f=s.folder;$('folder').textContent=f?(f.error?t('Photo folder ')+f.name+': '+f.error:t(f.network?'Photos go to the network drive ':'Photos go to the media folder ')+f.name):'';$('folder').className=f&&f.error?'bad':'';
   $('log').textContent=s.log.slice().reverse().join('\n');
   if(s.prompt!==shown){shown=s.prompt;$('prompt').hidden=!shown;const p=shown==='passkey';
     $('ask').textContent=p?t('Enter the code on the camera screen within 30 seconds:'):t('Does the camera show this code too? ')+(s.code||'');

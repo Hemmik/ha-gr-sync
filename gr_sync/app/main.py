@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import time
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from aiohttp import web
 
@@ -14,12 +14,12 @@ from . import i18n
 from .camera import Camera
 from .i18n import tr
 from .mqtt import Bridge
-from .photos import PhotoStore
+from .photos import FolderError, PhotoStore
 from .presence import Watcher
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
-MEDIA = Path(os.environ.get("GR_MEDIA", "/media/ricoh-gr"))
+MEDIA = Path(os.environ.get("GR_MEDIA", "/media"))
 DATA = Path(os.environ.get("GR_DATA", "/data"))
 # Ingress always reaches the app from this address; nothing else may.
 INGRESS_PROXY = os.environ.get("GR_ALLOWED_CLIENT", "172.30.32.2")
@@ -49,6 +49,7 @@ class Api:
         self.result = ""
         self.ok = True
         self.task: asyncio.Task | None = None
+        self.folder: dict | None = None
         self.bridge = Bridge(VERSION, lambda: self.start("sync"))
         self.bridge.state = {"status": tr("Ready"), "last_sync": None, "photos": None,
                              "battery": None, **camera.state.get("ha", {})}
@@ -77,7 +78,7 @@ class Api:
             "name": self.camera.state.get("name"),
             "busy": self.busy, "progress": self.bridge.state["status"], "result": self.result, "ok": self.ok,
             "prompt": self.camera.prompt.kind, "code": self.camera.prompt.code,
-            "log": list(lines),
+            "log": list(lines), "folder": self.folder,
         })
 
     def start(self, action: str) -> bool:
@@ -102,26 +103,46 @@ class Api:
         return web.json_response({"started": action})
 
     async def _run(self, action: str) -> None:
+        camera_used = True
         try:
             if self.watcher:
                 await self.watcher.pause()
             self.result, self.ok = await getattr(self.camera, action)(), True
             log.info("%s", self.result)
+            if action == "sync" and self.folder and self.folder["error"]:
+                await self.look_at_folder()
         except asyncio.CancelledError:
             self.result, self.ok = tr("Stopped"), False
             log.info("Stopped")
         except Exception as err:
             self.result, self.ok = str(err) or repr(err), False
+            camera_used = not isinstance(err, FolderError)
             log.error("Failed: %s: %s", getattr(err, "type", type(err).__name__), self.result)
         finally:
             if self.watcher:
                 if action == "sync":
-                    self.watcher.presence.synced(self.ok, time.monotonic())
+                    self.watcher.presence.synced(self.ok, time.monotonic(), camera_used)
                 self.watcher.resume()
             self.busy = None
             self.bridge.update(status=tr("Ready") if self.ok else tr("Failed: %s", self.result)[:250])
 
+    async def look_at_folder(self) -> None:
+        """Show on the page and in the log where photos go."""
+        store = self.camera.store
+        parts = store.target.parts
+        name = "/".join(parts[parts.index("media") + 1:]) if "media" in parts else str(store.target)
+        try:
+            network = await store.check()
+            self.folder = {"name": name, "network": network, "error": None}
+            log.info("Photos go to the network drive: %s" if network else
+                     "Photos go to the media folder: %s", name)
+        except FolderError as err:
+            self.folder = {"name": name, "network": None, "error": str(err)}
+            log.warning("%s", err)
+
     async def background(self, _):
+        if self.camera.store:
+            await self.look_at_folder()
         mqtt = asyncio.create_task(self.bridge.run())
         watch = asyncio.create_task(self.watcher.run()) if self.watcher else None
         yield
@@ -174,7 +195,10 @@ def main() -> None:
     i18n.language = options.get("language", "en")
     log.addFilter(i18n.translate_log)
     log.info("GR Sync %s started", VERSION)
-    store = PhotoStore(MEDIA, DATA / "known.json", options.get("formats", "jpg"),
+    folder = PurePosixPath(options.get("folder") or "ricoh-gr")
+    if folder.is_absolute() or ".." in folder.parts or not folder.parts:
+        folder = PurePosixPath("ricoh-gr")
+    store = PhotoStore(MEDIA / folder, DATA / "known.json", options.get("formats", "jpg"),
                        options.get("first_sync", "new_only"), options.get("max_photos", 200))
     camera = Camera(DATA / "camera.json", options.get("name_prefix") or "GR_", store)
     away = options.get("away_minutes", 60) if options.get("auto_sync", True) else None

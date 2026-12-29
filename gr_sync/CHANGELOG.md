@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Choose the folder for the photos, also on a network drive
+- Checks that the folder can be reached before waking the camera
+
 ## 0.4.0
 
 - English and Dutch. The web page follows your browser; messages and sensor names follow the

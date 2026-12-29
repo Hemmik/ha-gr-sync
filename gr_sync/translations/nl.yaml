@@ -2,6 +2,9 @@ configuration:
   language:
     name: Taal
     description: Taal van meldingen, logboek en sensornamen. De webpagina volgt je browser.
+  folder:
+    name: Map
+    description: "Map binnen Media. Voor een netwerkschijf: de naam die je hem in HA gaf, eventueel met een submap, zoals macmini/ricoh."
   formats:
     name: Bestandsformaat
     description: "jpg, dng (raw) of both (allebei). De camera moet het formaat zelf opslaan."

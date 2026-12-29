@@ -29,12 +29,25 @@ The camera must be off or in playback mode; the app leaves it alone in capture m
 
 - The **first time**, existing photos are only noted, not copied. Everything you take after that
   is. To copy everything, set `first_sync` to `everything` before the first time.
-- Photos are in **Media → ricoh-gr**, in the same folders as on the camera.
+- Photos are in **Media → ricoh-gr** (see below to change that), in the same folders as on the camera.
 - An existing photo is never overwritten: another photo with the same name gets `_2`.
 - Formatted the card, and numbering starts again? Copy once before you reach the old numbers,
   or a photo with an old name may be skipped.
 - The app borrows the computer's Wi-Fi, so Home Assistant must be on a network cable.
 - The media folder is not part of every Home Assistant backup. Check yours.
+
+## Another folder or a network drive
+
+`folder` is a folder inside **Media**. To use a drive on another computer:
+
+1. Share a folder on that computer.
+2. In Home Assistant, open **Settings → System → Storage → Add network storage**. Choose usage
+   **Media** and a short name, for example `macmini`.
+3. Set `folder` to that name, or to a subfolder such as `macmini/ricoh`, and restart the app.
+   The web page then shows that photos go to the network drive.
+
+When the drive is unreachable, nothing is copied and the camera is not woken. After the camera
+came home, the app keeps trying every ten minutes.
 
 ## Automatic copying
 

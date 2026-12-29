@@ -347,6 +347,11 @@ def presence_tests():
     run.ok = False
     fired = run(20000, camera=True)                           # failing: limited retries
     assert len(fired) == RETRIES and fired[1] - fired[0] == RETRY, fired
+    p = Presence(3600, {"away": True}, t)
+    p.heard(True, t)
+    for _ in range(20):                                       # folder unavailable: keeps trying
+        p.synced(False, t, camera_used=False)
+    assert p.due == t + RETRY
     p = Presence(3600, {"away": True, "pending": False}, t)   # restarted while away
     run.ok = True
     assert len(run(3600, camera=True)) == 1
@@ -482,6 +487,25 @@ async def sync_tests(tmp, mode, network):
         assert not (media / "100RICOH/R0000012.JPG").exists()
         gr.drop = 0
         assert "1 nieuwe" in (await sync())["result"]
+
+        # The folder: unusable, then a network drive that disappears.
+        finished, gr.files["100RICOH/R0000013.JPG"] = gr.finished, b"thirteen"
+        good, store.target = store.target, Path("/proc/none")
+        s = await sync()
+        assert "Kan niet schrijven" in s["result"] and gr.finished == finished, s
+        assert mode.value == bytes([2])                  # the camera was not woken
+        store.target = good
+        store._mount = lambda: good
+        assert await store.check() is True
+        store._mount = lambda: None
+        s = await sync()
+        assert "netwerkschijf" in s["result"] and gr.finished == finished, s
+        store._mount = lambda: good
+        real, store._store = store._store, lambda name: (_ for _ in ()).throw(OSError(5, "Input/output error"))
+        assert "Input/output" in (await sync())["result"]  # drive fails halfway: photo not lost
+        store._store = real
+        assert "1 nieuwe" in (await sync())["result"]
+        assert not store.work.exists() and not list(media.rglob(".*"))
 
         mode.value = bytes([0])                          # person is taking photos
         await web.post("/api/run/sync")

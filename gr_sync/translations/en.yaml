@@ -2,6 +2,9 @@ configuration:
   language:
     name: Language
     description: Language of messages, log and sensor names. The web page follows your browser.
+  folder:
+    name: Folder
+    description: "Folder inside Media. For a network drive: the name you gave it in HA, optionally with a subfolder, such as macmini/ricoh."
   formats:
     name: File format
     description: "jpg, dng (raw) or both. The camera itself must save that format."

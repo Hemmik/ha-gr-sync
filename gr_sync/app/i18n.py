@@ -44,6 +44,9 @@ NL = {
     "Too little disk space (less than 2 GB free)": "Te weinig schijfruimte (minder dan 2 GB vrij)",
     "The camera's Wi-Fi kept dropping. Move the camera closer to the computer and try again.":
         "De wifi-verbinding met de camera viel steeds weg. Leg de camera dichter bij de computer en probeer opnieuw.",
+    "The network drive for the photos is not connected": "De netwerkschijf voor de foto's is niet verbonden",
+    "Cannot write to the photo folder: %s": "Kan niet schrijven naar de fotomap: %s",
+    "The photo folder does not respond": "De fotomap reageert niet",
     # entities
     "Copy photos": "Foto's ophalen",
     "Status": "Status",
@@ -52,6 +55,8 @@ NL = {
     "Home": "Thuis",
     "Battery": "Accu",
     # log
+    "Photos go to the network drive: %s": "Foto's gaan naar de netwerkschijf: %s",
+    "Photos go to the media folder: %s": "Foto's gaan naar de mediamap: %s",
     "GR Sync %s started": "GR Sync %s gestart",
     "Already busy; command skipped": "Al bezig; opdracht overgeslagen",
     "Failed: %s: %s": "Mislukt: %s: %s",

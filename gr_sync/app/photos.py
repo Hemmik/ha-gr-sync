@@ -27,6 +27,10 @@ class PhotoError(Exception):
     """A failure with a message meant for the person."""
 
 
+class FolderError(PhotoError):
+    """The photo folder cannot be used right now, for instance a network drive that is off."""
+
+
 class PhotoStore:
     def __init__(self, target: Path, known_file: Path, formats: str = "jpg",
                  first_sync: str = "new_only", max_photos: int = 200) -> None:
@@ -34,6 +38,44 @@ class PhotoStore:
         self.extensions = FORMATS[formats]
         self.first_sync, self.max_photos = first_sync, max_photos
         self.retry_delay = 2.0
+        self.work = known_file.with_name("download.part")
+        self.network_file = known_file.with_name("network.json")
+
+    def _mount(self) -> Path | None:
+        """The network drive that holds the photo folder, as mounted by Home Assistant."""
+        for path in (self.target, *self.target.parents):
+            if path.parent == path or path == Path("/media"):
+                return None
+            if path.is_mount():
+                return path
+        return None
+
+    def _check(self) -> bool:
+        """Raise FolderError unless a file can be written; return whether it is a network drive."""
+        mount = self._mount()
+        try:
+            expected = json.loads(self.network_file.read_text())
+        except (OSError, ValueError):
+            expected = None
+        # Once seen as a network drive, never fall back to a local folder of that name.
+        if mount is None and expected == str(self.target):
+            raise FolderError(tr("The network drive for the photos is not connected"))
+        try:
+            self.target.mkdir(parents=True, exist_ok=True)
+            probe = self.target / ".gr-sync-test"
+            probe.write_bytes(b"ok")
+            probe.unlink()
+        except OSError as err:
+            raise FolderError(tr("Cannot write to the photo folder: %s", err.strerror or err)) from None
+        if mount:
+            self.network_file.write_text(json.dumps(str(self.target)))
+        return mount is not None
+
+    async def check(self) -> bool:
+        try:  # a network drive that vanished can block for a long time
+            return await asyncio.wait_for(asyncio.to_thread(self._check), 20)
+        except TimeoutError:
+            raise FolderError(tr("The photo folder does not respond")) from None
 
     def _known(self) -> set[str] | None:
         try:
@@ -109,7 +151,7 @@ class PhotoStore:
                         part.unlink(missing_ok=True)
                         raise aiohttp.ClientPayloadError("unexpected range")
                     total = int(match[2]) if resumed else r.content_length
-                    if shutil.disk_usage(self.target).free < KEEP_FREE + (total or 0):
+                    if shutil.disk_usage(part.parent).free < KEEP_FREE + (total or 0):
                         raise PhotoError(tr("Too little disk space (less than 2 GB free)"))
                     size = have if resumed else 0
                     with part.open("ab" if resumed else "wb") as out:
@@ -136,17 +178,36 @@ class PhotoStore:
             await asyncio.sleep(self.retry_delay)
 
     async def _copy(self, http, name: str, progress) -> None:
-        dest = self.target / name
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        part = dest.with_name(dest.name + ".part")
+        """Download to this computer first, so a slow drive never keeps the camera waiting."""
         try:
-            await self._download(http, name, part, progress)
-            number, final = 1, dest
-            while final.exists():  # never overwrite an earlier photo
-                if filecmp.cmp(part, final, shallow=False):
-                    return
-                number += 1
-                final = dest.with_stem(f"{dest.stem}_{number}")
+            await self._download(http, name, self.work, progress)
+            try:
+                await asyncio.wait_for(asyncio.to_thread(self._store, name), 120)
+            except TimeoutError:
+                raise PhotoError(tr("The photo folder does not respond")) from None
+            except OSError as err:
+                raise PhotoError(tr("Cannot write to the photo folder: %s", err.strerror or err)) from None
+        finally:
+            self.work.unlink(missing_ok=True)
+
+    def _store(self, name: str) -> None:
+        dest = self.target / name
+        size = self.work.stat().st_size
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(dest.parent).free < KEEP_FREE + size:
+            raise PhotoError(tr("Too little disk space (less than 2 GB free)"))
+        number, final = 1, dest
+        while final.exists():  # never overwrite an earlier photo
+            if filecmp.cmp(self.work, final, shallow=False):
+                return
+            number += 1
+            final = dest.with_stem(f"{dest.stem}_{number}")
+        # A dot in front hides the unfinished file from whoever watches the folder.
+        part = final.with_name(f".{final.name}.part")
+        try:
+            shutil.copyfile(self.work, part)
+            if part.stat().st_size != size:
+                raise OSError("incomplete copy")
             part.replace(final)
         finally:
             part.unlink(missing_ok=True)

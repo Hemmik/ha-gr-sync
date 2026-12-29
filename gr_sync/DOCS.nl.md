@@ -35,6 +35,19 @@ De camera moet uit staan of in de weergavestand; in de opnamestand laat de app h
   nummers weer bereikt, anders kan een foto met een oude naam worden overgeslagen.
 - De app leent de wifi van de computer. Home Assistant moet daarom met een kabel verbonden zijn.
 
+## Een andere map of een netwerkschijf
+
+`folder` is een map binnen **Media**. Voor een schijf op een andere computer:
+
+1. Deel een map op die computer.
+2. Open in Home Assistant **Instellingen → Systeem → Opslag → Netwerkopslag toevoegen**. Kies
+   gebruik **Media** en een korte naam, bijvoorbeeld `macmini`.
+3. Zet `folder` op die naam, of op een submap zoals `macmini/ricoh`, en herstart de app.
+   De webpagina laat dan zien dat de foto's naar de netwerkschijf gaan.
+
+Is de schijf niet bereikbaar, dan wordt er niets opgehaald en blijft de camera uit. Na
+thuiskomst van de camera blijft de app het om de tien minuten proberen.
+
 ## Automatisch ophalen
 
 De app luistert of de camera in de buurt is; die zendt ook uit als hij uit staat. Is hij een uur
