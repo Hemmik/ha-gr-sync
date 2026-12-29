@@ -1,6 +1,7 @@
 # GR Sync
 
-Testversie: koppelen, accu uitlezen en wekken. Foto's ophalen zit er nog niet in.
+Haalt nieuwe foto's van een Ricoh GR III / IIIx naar de mediamap. Er wordt nooit iets van de
+camera gewist.
 
 ## Camera instellen
 
@@ -17,6 +18,20 @@ Haal de USB-kabel uit de camera: met kabel werkt de draadloze verbinding niet.
 2. Zet Bluetooth op je telefoon tijdelijk uit, zodat die de camera niet bezet houdt.
 3. Start de koppelfunctie op de camera en kies **Koppelen** op de webpagina van de app.
 4. Vul binnen 30 seconden de zes cijfers van het camerascherm in.
+
+## Foto's ophalen
+
+Druk op **Foto's ophalen**, op de webpagina of met de knop in Home Assistant (via MQTT).
+De camera moet uit staan of in de weergavestand; in de opnamestand laat de app hem met rust.
+
+- De **eerste keer** worden alleen de bestaande foto's genoteerd, niet opgehaald. Alles wat je
+  daarna maakt, komt mee. Wil je toch alles, zet dan vóór de eerste keer `first_sync` op
+  `everything`.
+- De foto's staan in **Media → ricoh-gr**, in dezelfde mappen als op de camera.
+- Een bestaande foto wordt nooit overschreven: een andere foto met dezelfde naam krijgt `_2`.
+- Kaart geformatteerd en beginnen de nummers opnieuw? Haal dan één keer op vóórdat je de oude
+  nummers weer bereikt, anders kan een foto met een oude naam worden overgeslagen.
+- De app leent de wifi van de computer. Home Assistant moet daarom met een kabel verbonden zijn.
 
 ## Testen
 

@@ -10,7 +10,12 @@ from pathlib import Path
 from aiohttp import web
 
 from .camera import Camera
+from .mqtt import Bridge
+from .photos import PhotoStore
 
+VERSION = "0.2.0"
+
+MEDIA = Path(os.environ.get("GR_MEDIA", "/media/ricoh-gr"))
 DATA = Path(os.environ.get("GR_DATA", "/data"))
 # Ingress always reaches the app from this address; nothing else may.
 INGRESS_PROXY = os.environ.get("GR_ALLOWED_CLIENT", "172.30.32.2")
@@ -40,6 +45,16 @@ class Api:
         self.result = ""
         self.ok = True
         self.task: asyncio.Task | None = None
+        self.bridge = Bridge(VERSION, lambda: self.start("sync"))
+        self.bridge.state = {"status": "Gereed", "last_sync": None, "photos": None,
+                             "battery": None, **camera.state.get("ha", {})}
+        camera.on_update = self.update
+
+    def update(self, **values) -> None:
+        self.bridge.update(**values)
+        keep = {k: v for k, v in self.bridge.state.items() if k != "status"}
+        if keep != self.camera.state.get("ha", {}):
+            self.camera._save(ha=keep)
 
     async def page(self, _):
         return web.FileResponse(PAGE)
@@ -48,32 +63,54 @@ class Api:
         return web.json_response({
             "paired": bool(self.camera.state.get("address")),
             "name": self.camera.state.get("name"),
-            "busy": self.busy, "result": self.result, "ok": self.ok,
+            "busy": self.busy, "progress": self.bridge.state["status"], "result": self.result, "ok": self.ok,
             "prompt": self.camera.prompt.kind, "code": self.camera.prompt.code,
             "log": list(lines),
         })
 
+    def start(self, action: str) -> bool:
+        if self.busy:
+            log.info("Al bezig; opdracht overgeslagen")
+            return False
+        self.busy, self.result = action, ""
+        self.bridge.update(status="Bezig")
+        self.task = asyncio.create_task(self._run(getattr(self.camera, action)))
+        return True
+
     async def run(self, request):
         action = request.match_info["action"]
-        work = {"pair": self.camera.pair, "status": self.camera.status,
-                "wake": self.camera.wake, "forget": self.camera.forget}.get(action)
-        if work is None:
+        if action == "stop":
+            if self.busy == "sync":
+                self.task.cancel()
+            return web.json_response({"stopping": self.busy})
+        if action not in ("pair", "status", "wake", "forget", "sync"):
             raise web.HTTPNotFound()
-        if self.busy:
+        if not self.start(action):
             raise web.HTTPConflict(text="busy")
-        self.busy, self.result = action, ""
-        self.task = asyncio.create_task(self._run(work))
         return web.json_response({"started": action})
 
     async def _run(self, work) -> None:
         try:
             self.result, self.ok = await work(), True
             log.info(self.result)
+        except asyncio.CancelledError:
+            self.result, self.ok = "Gestopt", False
+            log.info("Gestopt")
         except Exception as err:
             self.result, self.ok = str(err) or repr(err), False
             log.error("Mislukt: %s: %s", getattr(err, "type", type(err).__name__), self.result)
         finally:
             self.busy = None
+            self.bridge.update(status="Gereed" if self.ok else f"Mislukt: {self.result}"[:250])
+
+    async def background(self, _):
+        mqtt = asyncio.create_task(self.bridge.run())
+        yield
+        if self.task and not self.task.done():  # gives the Wi-Fi back first
+            self.task.cancel()
+            await asyncio.wait([self.task], timeout=8)
+        mqtt.cancel()
+        await asyncio.wait([mqtt], timeout=3)
 
     async def answer(self, request):
         value = (await request.json()).get("value")
@@ -97,6 +134,8 @@ def build_app(camera: Camera) -> web.Application:
         web.get("/", api.page), web.get("/api/state", api.state),
         web.post("/api/answer", api.answer), web.post("/api/run/{action}", api.run),
     ])
+    app.cleanup_ctx.append(api.background)
+    app["api"] = api
     return app
 
 
@@ -110,8 +149,10 @@ def main() -> None:
         options = json.loads((DATA / "options.json").read_text())
     except (OSError, ValueError):
         options = {}
-    log.info("GR Sync gestart")
-    camera = Camera(DATA / "camera.json", options.get("name_prefix") or "GR_")
+    log.info("GR Sync %s gestart", VERSION)
+    store = PhotoStore(MEDIA, DATA / "known.json", options.get("formats", "jpg"),
+                       options.get("first_sync", "new_only"), options.get("max_photos", 200))
+    camera = Camera(DATA / "camera.json", options.get("name_prefix") or "GR_", store)
     web.run_app(build_app(camera), port=PORT, access_log=None, print=None)
 
 

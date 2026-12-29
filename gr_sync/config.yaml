@@ -1,7 +1,7 @@
 name: GR Sync
-version: "0.1.0"
+version: "0.2.0"
 slug: gr_sync
-description: Koppelt een Ricoh GR III / IIIx via Bluetooth, wekt hem en leest de accu uit (testversie)
+description: Koppelt een Ricoh GR III / IIIx via Bluetooth, wekt hem en kopieert nieuwe foto's naar de mediamap
 url: https://github.com/Hemmik/ha-gr-sync
 arch:
   - aarch64
@@ -10,10 +10,21 @@ startup: application
 boot: manual
 stage: experimental
 host_dbus: true
+services:
+  - mqtt:want
+map:
+  - type: media
+    read_only: false
 ingress: true
 panel_icon: mdi:camera-wireless
 panel_title: GR Sync
 options:
+  formats: jpg
+  first_sync: new_only
+  max_photos: 200
   name_prefix: GR_
 schema:
+  formats: list(jpg|dng|both)
+  first_sync: list(new_only|everything)
+  max_photos: int(1,5000)
   name_prefix: str

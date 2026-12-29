@@ -9,6 +9,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gr_sync"))
 os.environ["GR_ALLOWED_CLIENT"] = "127.0.0.1"
 
+import json
+
+import aiomqtt
+from aiohttp import web as aioweb
 from aiohttp.test_utils import TestClient, TestServer
 from dbus_fast import BusType, DBusError, Message, MessageType, PropertyAccess, Variant
 from dbus_fast.aio import MessageBus
@@ -170,6 +174,199 @@ class Char(ServiceInterface):
 
 
 CLIENT = [None]
+NM = "org.freedesktop.NetworkManager"
+NMP = "/org/freedesktop/NetworkManager"
+HOME, WLAN = f"{NMP}/Settings/1", f"{NMP}/Devices/3"
+
+
+class FakeNM:
+    """Just enough NetworkManager: wlan0 is on the home network at first."""
+
+    def __init__(self):
+        self.active, self.log, self.polls, self.refuse = "home", [], 0, 0
+
+    def prop(self, path, name):
+        end = path.rsplit("/", 1)[-1]
+        return {
+            "DeviceType": lambda: Variant("u", 2 if path == WLAN else 1),
+            "ActiveConnection": lambda: Variant("o", f"{NMP}/ActiveConnection/{self.active}" if self.active else "/"),
+            "PrimaryConnection": lambda: Variant("o", f"{NMP}/ActiveConnection/wired"),
+            "Connection": lambda: Variant("o", HOME if end == "home" else f"{NMP}/Settings/9"),
+            "Ssid": lambda: Variant("ay", b"GR_TEST" if end == "2" else b"Thuis"),
+            "State": self.state,
+            "Ip4Config": lambda: Variant("o", f"{NMP}/IP4Config/1"),
+            "AddressData": lambda: Variant("aa{sv}", [{"address": Variant("s", "192.168.0.5")}]),
+        }[name]()
+
+    def state(self):
+        self.polls += 1
+        if self.refuse:
+            self.refuse -= 1
+            return Variant("u", 4)
+        return Variant("u", 2 if self.polls % 3 == 0 else 1)
+
+    def handle(self, m):
+        if not (m.path or "").startswith(NMP) or m.message_type is not MessageType.METHOD_CALL:
+            return None
+        r = lambda sig="", *body: Message.new_method_return(m, sig, list(body))
+        if m.member == "Get":
+            return r("v", self.prop(m.path, m.body[1]))
+        if m.member == "GetDevices":
+            return r("ao", [f"{NMP}/Devices/1", WLAN])
+        if m.member == "RequestScan":
+            return Message.new_error(m, NM + ".Device.NotAllowed", "too soon")
+        if m.member == "GetAllAccessPoints":
+            return r("ao", [f"{NMP}/AccessPoint/1", f"{NMP}/AccessPoint/2"])
+        self.log.append(m.member)
+        if m.member == "AddAndActivateConnection2":
+            conf, _, _, opts = m.body
+            assert conf["ipv4"]["never-default"].value is True
+            assert conf["802-11-wireless-security"]["psk"].value == "geheim123"
+            assert opts["bind-activation"].value == "dbus-client"
+            self.active = "camera"
+            return r("ooa{sv}", f"{NMP}/Settings/9", f"{NMP}/ActiveConnection/camera", {})
+        if m.member == "DeactivateConnection":
+            self.active = None
+            return r()
+        if m.member == "ActivateConnection":
+            assert m.body[0] == HOME
+            self.active = "home"
+            return r("o", f"{NMP}/ActiveConnection/home")
+
+
+class FakeGR:
+    def __init__(self):
+        self.files, self.finished, self.slow, self.other = {}, 0, False, []
+
+    async def photos(self, _):
+        dirs = {}
+        for f in self.files:
+            d, n = f.split("/", 1)
+            dirs.setdefault(d, []).append(n)
+        return aioweb.json_response({"dirs": [{"name": d, "files": n} for d, n in dirs.items()]})
+
+    async def photo(self, request):
+        if self.slow:
+            await asyncio.sleep(30)
+        return aioweb.Response(body=self.files[request.match_info["f"]])
+
+    async def finish(self, _):
+        self.finished += 1
+        return aioweb.json_response({})
+
+    def app(self):
+        @aioweb.middleware
+        async def record(request, handler):
+            self.other.append(request.method)
+            return await handler(request)
+        app = aioweb.Application(middlewares=[record])
+        app.add_routes([aioweb.get("/v1/photos", self.photos),
+                        aioweb.get("/v1/photos/{f:.+}", self.photo),
+                        aioweb.post("/v1/device/finish", self.finish)])
+        return app
+
+
+async def sync_tests(tmp, mode, network):
+    from amqtt.broker import Broker
+    from app import camera as cam, wifi
+    from app.main import build_app
+    from app.photos import PhotoStore
+
+    nm, gr, media = FakeNM(), FakeGR(), Path(tmp) / "media"
+    nmbus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+    nmbus.add_message_handler(nm.handle)
+    await nmbus.request_name(NM)
+    broker = Broker({"listeners": {"default": {"type": "tcp", "bind": "127.0.0.1:18831"}},
+                     "plugins": {"amqtt.plugins.authentication.AnonymousAuthPlugin": {"allow_anonymous": True}}})
+    await broker.start()
+    os.environ["GR_MQTT"] = json.dumps({"host": "127.0.0.1", "port": 18831})
+    seen = {}
+
+    async def listen(client):
+        async for m in client.messages:
+            seen[str(m.topic)] = m.payload.decode()
+
+    server = TestServer(gr.app())
+    await server.start_server()
+    store = PhotoStore(media, Path(tmp) / "known.json", max_photos=3)
+    media.mkdir()
+    camera = cam.Camera(Path(tmp) / "camera.json", store=store, url=str(server.make_url("/")).rstrip("/"))
+    camera.retry_delay = 0.1
+    async with aiomqtt.Client("127.0.0.1", 18831) as mq, TestClient(TestServer(build_app(camera))) as web:
+        await mq.subscribe("#")
+        listener = asyncio.create_task(listen(mq))
+
+        async def sync(via_mqtt=False, wait=True):
+            mode.value, network.value = bytes([2]), bytes([0])
+            if via_mqtt:
+                await mq.publish("gr_sync/command", "sync")
+                await asyncio.sleep(0.4)
+            else:
+                assert (await web.post("/api/run/sync")).status == 200
+            while wait:
+                s = await (await web.get("/api/state")).json()
+                if not s["busy"]:
+                    print("sync ->", s["ok"], s["result"])
+                    return s
+                await asyncio.sleep(0.05)
+
+        have = lambda: sorted(str(p.relative_to(media)) for p in media.rglob("*") if p.is_file())
+        gr.files = {"100RICOH/R0000001.JPG": b"a" * 9, "100RICOH/R0000001.DNG": b"raw"}
+        s = await sync()
+        assert s["ok"] and "overgeslagen" in s["result"] and have() == []
+        assert mode.value == network.value == bytes([1]) and gr.finished == 1 and nm.active == "home"
+
+        gr.files |= {"100RICOH/R0000002.JPG": b"b" * 700000, "100RICOH/R0000002.DNG": b"raw2",
+                     "100RICOH/../../evil.JPG": b"x"}
+        nm.refuse = 1  # first Wi-Fi attempt is refused
+        assert "1 nieuwe foto" in (await sync(via_mqtt=True))["result"]
+        assert have() == ["100RICOH/R0000002.JPG"]
+        assert "Geen nieuwe" in (await sync())["result"]
+
+        gr.files = {}                                   # unreadable card: nothing forgotten
+        await sync()
+        gr.files = {f"100RICOH/R000000{i}.JPG": b"n%d" % i for i in range(1, 6)}  # formatted: 1, 2 known
+        s = await sync()
+        assert "3 nieuwe" in s["result"], s
+        gr.files = {"100RICOH/R0000009.JPG": b"9"}
+        await sync()
+        gr.files = {f"100RICOH/R000000{i}.JPG": b"z%d" % i for i in (2, 6, 7, 8)}
+        assert "nog 1" in (await sync())["result"]       # capped at three
+        assert "1 nieuwe" in (await sync())["result"]
+        assert (media / "100RICOH/R0000002.JPG").read_bytes()[:1] == b"b"      # not overwritten
+        assert (media / "100RICOH/R0000002_2.JPG").read_bytes() == b"z2"
+
+        gr.files["100RICOH/R0000010.JPG"], gr.slow = b"slow", True
+        done = gr.finished
+        mode.value = bytes([2])
+        await web.post("/api/run/sync")
+        await asyncio.sleep(5)
+        await web.post("/api/run/stop")
+        await asyncio.sleep(0.5)
+        s = await (await web.get("/api/state")).json()
+        assert s["result"] == "Gestopt" and nm.active == "home" and gr.finished == done + 1, (s, nm.active)
+        assert not [f for f in have() if f.endswith(".part")]
+        gr.slow = False
+        assert "1 nieuwe" in (await sync())["result"]    # retried after the stop
+
+        mode.value = bytes([0])                          # person is taking photos
+        await web.post("/api/run/sync")
+        await asyncio.sleep(1.5)
+        s = await (await web.get("/api/state")).json()
+        assert "opnamestand" in s["result"], s
+        assert set(gr.other) == {"GET", "POST"}
+        state = json.loads(seen["gr_sync/state"])
+        assert state["photos"] == 1 and state["battery"] == "Vol" and "T" in state["last_sync"], state
+        assert state["status"].startswith("Mislukt")
+        assert len(json.loads(seen["homeassistant/device/gr_sync/config"])["cmps"]) == 5
+        assert seen["gr_sync/online"] == "online"
+        await web.close()
+        await asyncio.sleep(0.5)
+        assert seen["gr_sync/online"] == "offline", seen
+        listener.cancel()
+    await server.close()
+    await broker.shutdown()
+    nmbus.disconnect()
 
 
 async def main(tmp):
@@ -189,14 +386,17 @@ async def main(tmp):
     BUS.export(HCI, adapter)
     BUS.export(DEV, DEVICE)
     BUS.export(DEV + "/service0001", Service())
-    for i, c in enumerate([Char(cam.BATTERY, bytes([83, 0])), mode,
+    network = Char(cam.NETWORK, bytes([0]))
+    for i, c in enumerate([Char(cam.BATTERY, bytes([100])), mode, network, Char(cam.PASSWORD, b"geheim123"),
                            Char(cam.SSID, b"GR_TEST\0")]):
         BUS.export(f"{DEV}/service0001/char{i:04}", c)
     await BUS.request_name("org.bluez")
 
     camera = cam.Camera(Path(tmp) / "camera.json")
     camera.retry_delay = 0.1
-    async with TestClient(TestServer(build_app(camera))) as web:
+    first_app = build_app(camera)
+    first_app["api"].bridge.run = lambda: asyncio.sleep(0)  # only sync_tests uses MQTT
+    async with TestClient(TestServer(first_app)) as web:
         async def state():
             return await (await web.get("/api/state")).json()
 
@@ -223,10 +423,11 @@ async def main(tmp):
         assert (await run("pair", "012345"))["ok"]                # leading zero
         assert DEVICE.trusted and Manager.agent is None
         s = await run("status")                                   # survives one drop
-        assert s["ok"] and "83%" in s["result"] and "GR_TEST" in s["result"]
+        assert s["ok"] and "Accu vol" in s["result"] and "GR_TEST" in s["result"]
         assert (await run("wake"))["ok"] and mode.value == bytes([1])
         assert "stond al aan" in (await run("wake"))["result"]
         assert cam.Camera(Path(tmp) / "camera.json").state["address"]  # persisted
+        await sync_tests(tmp, mode, network)
         assert (await run("forget"))["ok"] and adapter.removed
         assert not (await state())["paired"]
     import app.main as m
@@ -248,6 +449,6 @@ if __name__ == "__main__":
         daemon.stdout.readline()
         os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = f"unix:path={tmp}/bus"
         try:
-            asyncio.run(asyncio.wait_for(main(tmp), 90))
+            asyncio.run(asyncio.wait_for(main(tmp), 170))
         finally:
             daemon.terminate()

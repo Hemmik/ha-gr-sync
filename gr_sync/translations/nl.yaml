@@ -1,0 +1,13 @@
+configuration:
+  formats:
+    name: Bestandsformaat
+    description: "jpg, dng (raw) of both (allebei). De camera moet het formaat zelf opslaan."
+  first_sync:
+    name: Eerste keer
+    description: "new_only slaat alle foto's over die al op de kaart staan; everything haalt alles op."
+  max_photos:
+    name: Maximum per keer
+    description: Wat overblijft, komt de volgende keer mee. Spaart de accu.
+  name_prefix:
+    name: Begin van de cameranaam
+    description: Alleen aanpassen als de camera niet gevonden wordt.

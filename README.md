@@ -5,9 +5,19 @@ A Home Assistant app (add-on) for the Ricoh GR III / GR IIIx.
 Based on [gr-sync](https://github.com/kinto0/gr-sync) by Kyle Into (kinto0), MIT licensed:
 the Bluetooth UUIDs and the wake sequence come from there.
 
-**Status: 0.1.0, experimental.** It can pair with the camera, read its battery and wake
-it over Bluetooth. It does not transfer photos yet and does not touch the host's Wi-Fi.
-Not yet tested against a real camera.
+**Status: 0.2.0, experimental.** Pairing, waking and reading the battery work on a real
+GR IIIx with Home Assistant OS on a Raspberry Pi 4. Copying photos is new and has so far
+only been tested against a simulated camera.
+
+What a sync does:
+
+1. Wakes the camera over Bluetooth and switches its Wi-Fi on.
+2. Borrows the host's Wi-Fi through NetworkManager. Home Assistant itself must be on a
+   network cable; the app refuses to run otherwise.
+3. Copies new photos to `/media/ricoh-gr`. **Nothing is ever deleted from the camera.**
+4. Lets the camera switch off and gives the Wi-Fi back.
+
+With an MQTT broker, Home Assistant gets a button and sensors.
 
 ## Install
 
@@ -15,14 +25,8 @@ Not yet tested against a real camera.
 2. Add `https://github.com/Hemmik/ha-gr-sync`, then install **GR Sync** and start it.
 3. Open the app's web page and follow [the instructions (Dutch)](gr_sync/DOCS.md).
 
-Needs Home Assistant OS on hardware with Bluetooth, near the camera.
+Needs Home Assistant OS on hardware with Bluetooth, Wi-Fi and a network cable, near the camera.
 The interface is in Dutch.
-
-## Roadmap
-
-- Join the camera's Wi-Fi from a wired host and download new photos
-- MQTT button and sensors
-- Recognise new photos by more than their file name
 
 ## Credits
 
@@ -32,4 +36,5 @@ fightZy/ricoh-gr-skill and Nielk74/ricoh-gr3-android.
 ## Tests
 
 `pip install -r gr_sync/requirements.txt && python3 tests/test_flow.py` runs the app
-against a simulated Bluetooth service on a private D-Bus (needs `dbus-daemon`).
+against a simulated camera, BlueZ and NetworkManager (also needs `pip install amqtt`
+and `dbus-daemon`).

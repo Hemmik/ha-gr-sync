@@ -1,0 +1,13 @@
+configuration:
+  formats:
+    name: File format
+    description: "jpg, dng (raw) or both. The camera itself must save that format."
+  first_sync:
+    name: First sync
+    description: "new_only skips photos already on the card; everything copies them all."
+  max_photos:
+    name: Maximum per sync
+    description: The rest follows next time. Saves battery.
+  name_prefix:
+    name: Camera name prefix
+    description: Change only if the camera is not found.

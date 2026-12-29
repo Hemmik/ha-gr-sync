@@ -20,6 +20,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;border-top:1px s
 <p id="status">Laden...</p>
 <div>
 <button id="pair" class="main" data-a="pair">Koppelen</button>
+<button data-a="sync" class="main need">Foto's ophalen</button>
+<button id="stop" hidden>Stoppen</button>
 <button data-a="status" class="need">Accu uitlezen</button>
 <button data-a="wake" class="need">Camera wekken</button>
 <button data-a="forget" class="need">Vergeten</button>
@@ -37,9 +39,9 @@ const $=i=>document.getElementById(i);let shown=null;
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})}).then(tick);
 async function tick(){
   let s;try{const r=await fetch('api/state');if(!r.ok)throw 0;s=await r.json()}catch{$('status').textContent='Geen verbinding met de app';return}
-  $('status').textContent=s.busy?'Bezig...':s.paired?'Gekoppeld met '+(s.name||'camera'):'Nog niet gekoppeld';
+  $('status').textContent=s.busy?(s.busy==='sync'?s.progress:'Bezig')+'...':s.paired?'Gekoppeld met '+(s.name||'camera'):'Nog niet gekoppeld';
   document.querySelectorAll('[data-a]').forEach(b=>b.disabled=!!s.busy||(b.classList.contains('need')&&!s.paired));
-  $('pair').hidden=s.paired;
+  $('pair').hidden=s.paired;$('stop').hidden=s.busy!=='sync';
   $('result').textContent=s.result;$('result').className=s.ok?'':'bad';
   $('log').textContent=s.log.slice().reverse().join('\n');
   if(s.prompt!==shown){shown=s.prompt;$('prompt').hidden=!shown;const p=shown==='passkey';
@@ -49,6 +51,7 @@ async function tick(){
 document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
   if(b.dataset.a==='forget'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Zeker weten?';setTimeout(()=>{delete b.dataset.sure;b.textContent='Vergeten'},4000);return}
   post('api/run/'+b.dataset.a)});
+$('stop').onclick=()=>post('api/run/stop');
 $('prompt').onsubmit=e=>{e.preventDefault();post('api/answer',{value:shown==='passkey'?$('code').value:true})};
 $('no').onclick=()=>post('api/answer',{value:false});
 tick();setInterval(tick,1000);
