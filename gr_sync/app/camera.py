@@ -120,7 +120,7 @@ class Camera:
                 last = err
                 if done():
                     break
-                log.warning("Attempt %d/%d failed: %s", attempt, attempts, err or repr(err))
+                log.warning("Attempt %d/%d failed: %s", attempt, attempts, str(err) or repr(err))
                 if attempt < attempts:
                     await asyncio.sleep(self.retry_delay)
         raise last

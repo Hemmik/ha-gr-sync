@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Gives up within a minute or so when the camera does not answer, instead of keeping it on for minutes
+- Clearer log and message in that case
+
 ## 0.5.0
 
 - Choose the folder for the photos, also on a network drive

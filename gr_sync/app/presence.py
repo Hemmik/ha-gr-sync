@@ -121,7 +121,7 @@ class Watcher:
                     warned = False
                 except Exception as err:
                     if not warned:
-                        log.warning("Cannot listen for the camera: %s", err or repr(err))
+                        log.warning("Cannot listen for the camera: %s", str(err) or repr(err))
                         warned = True
                     await asyncio.sleep(30)
                 if not self.paused and self.presence.tick(time.monotonic()):

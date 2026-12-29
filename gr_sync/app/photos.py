@@ -89,15 +89,19 @@ class PhotoStore:
         tmp.replace(self.known_file)
 
     async def _list(self, http: aiohttp.ClientSession) -> list[str]:
-        for attempt in range(15):
+        # A stuck camera must not stay on for minutes: give up after about a minute.
+        for attempt in range(6):
             try:
-                async with http.get("/v1/photos", timeout=aiohttp.ClientTimeout(total=30)) as r:
+                timeout = aiohttp.ClientTimeout(total=30, sock_connect=8, sock_read=10)
+                async with http.get("/v1/photos", timeout=timeout) as r:
                     r.raise_for_status()
                     data = await r.json(content_type=None)
                     break
-            except (aiohttp.ClientError, TimeoutError, ValueError):
-                if attempt == 14:
-                    raise PhotoError(tr("The camera gave no photo list")) from None
+            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                log.info("No photo list yet (%s)", str(err) or type(err).__name__)
+                if attempt == 5:
+                    raise PhotoError(tr("The camera does not answer. Switch it off and on, "
+                                        "or take the battery out for a moment, and try again.")) from None
                 await asyncio.sleep(2)
         return [f"{d['name']}/{f}" for d in data.get("dirs", []) for f in d.get("files", [])
                 if SAFE.fullmatch(d["name"]) and SAFE.fullmatch(f)]

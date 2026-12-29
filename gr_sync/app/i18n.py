@@ -40,7 +40,8 @@ NL = {
     "The camera refused the Wi-Fi connection": "De camera weigerde de wifi-verbinding",
     "Connecting to the camera's Wi-Fi took too long": "Verbinden met de wifi van de camera duurde te lang",
     "Unexpected network address on the camera's Wi-Fi": "Onverwacht netwerkadres op de wifi van de camera",
-    "The camera gave no photo list": "De camera gaf geen fotolijst",
+    "The camera does not answer. Switch it off and on, or take the battery out for a moment, and try again.":
+        "De camera geeft geen antwoord. Zet hem uit en aan, of haal de accu er even uit, en probeer opnieuw.",
     "Too little disk space (less than 2 GB free)": "Te weinig schijfruimte (minder dan 2 GB vrij)",
     "The camera's Wi-Fi kept dropping. Move the camera closer to the computer and try again.":
         "De wifi-verbinding met de camera viel steeds weg. Leg de camera dichter bij de computer en probeer opnieuw.",
@@ -55,6 +56,7 @@ NL = {
     "Home": "Thuis",
     "Battery": "Accu",
     # log
+    "No photo list yet (%s)": "Nog geen fotolijst (%s)",
     "Photos go to the network drive: %s": "Foto's gaan naar de netwerkschijf: %s",
     "Photos go to the media folder: %s": "Foto's gaan naar de mediamap: %s",
     "GR Sync %s started": "GR Sync %s gestart",
