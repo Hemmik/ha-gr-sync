@@ -48,6 +48,7 @@ class Camera:
                  store: PhotoStore | None = None, url: str = "http://192.168.0.1") -> None:
         self.store, self.url = store, url
         self.on_update = lambda **values: None
+        self._shown = None
         self.state_file = state_file
         self.name_prefix = name_prefix
         self.prompt = agent.Prompt()
@@ -194,7 +195,9 @@ class Camera:
         ssid, password = await self._start_wifi()
         self.on_update(status="Verbinden met camera")
         async with CameraWifi(ssid, password):
-            async with aiohttp.ClientSession(self.url) as http:
+            async with aiohttp.ClientSession(
+                self.url, connector=aiohttp.TCPConnector(force_close=True)
+            ) as http:
                 try:
                     async with asyncio.timeout(3600):
                         copied, left, first = await self.store.sync(http, self._progress)
@@ -207,8 +210,11 @@ class Camera:
             copied, f"{copied} nieuwe foto's opgehaald")
         return text + (f", nog {left} voor de volgende keer" if left else "")
 
-    def _progress(self, done: int, total: int) -> None:
-        self.on_update(status=f"Foto {done + 1} van {total}")
+    def _progress(self, done: int, total: int, part: float) -> None:
+        text = f"Foto {done + 1} van {total} ({int(part * 10) * 10}%)"
+        if text != self._shown:  # steps of ten, to keep Home Assistant's history small
+            self._shown = text
+            self.on_update(status=text)
 
     @staticmethod
     async def _finish(http) -> None:

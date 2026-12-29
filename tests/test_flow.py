@@ -193,6 +193,8 @@ class FakeNM:
             "PrimaryConnection": lambda: Variant("o", f"{NMP}/ActiveConnection/wired"),
             "Connection": lambda: Variant("o", HOME if end == "home" else f"{NMP}/Settings/9"),
             "Ssid": lambda: Variant("ay", b"GR_TEST" if end == "2" else b"Thuis"),
+            "HwAddress": lambda: Variant("s", "34:90:EA:00:00:01"),
+            "Strength": lambda: Variant("y", 70),
             "State": self.state,
             "Ip4Config": lambda: Variant("o", f"{NMP}/IP4Config/1"),
             "AddressData": lambda: Variant("aa{sv}", [{"address": Variant("s", "192.168.0.5")}]),
@@ -237,6 +239,7 @@ class FakeNM:
 class FakeGR:
     def __init__(self):
         self.files, self.finished, self.slow, self.other = {}, 0, False, []
+        self.drop, self.ranges, self.requests = 0, True, 0  # drop: bytes sent before cutting the line
 
     async def photos(self, _):
         dirs = {}
@@ -248,7 +251,22 @@ class FakeGR:
     async def photo(self, request):
         if self.slow:
             await asyncio.sleep(30)
-        return aioweb.Response(body=self.files[request.match_info["f"]])
+        self.requests += 1
+        body, start = self.files[request.match_info["f"]], 0
+        if self.ranges and "Range" in request.headers:
+            start = int(request.headers["Range"][6:-1])
+        r = aioweb.StreamResponse(status=206 if start else 200)
+        r.content_length = len(body) - start
+        if start:
+            r.headers["Content-Range"] = f"bytes {start}-{len(body) - 1}/{len(body)}"
+        await r.prepare(request)
+        if self.drop and len(body) - start > self.drop:
+            await r.write(body[start:start + self.drop])
+            await asyncio.sleep(0.1)
+            request.transport.close()
+            return r
+        await r.write(body[start:])
+        return r
 
     async def finish(self, _):
         self.finished += 1
@@ -348,6 +366,19 @@ async def sync_tests(tmp, mode, network):
         assert not [f for f in have() if f.endswith(".part")]
         gr.slow = False
         assert "1 nieuwe" in (await sync())["result"]    # retried after the stop
+
+        store.retry_delay = 0.05
+        big = os.urandom(1_000_000)
+        gr.files["100RICOH/R0000011.JPG"], gr.drop = big, 150_000
+        assert "1 nieuwe" in (await sync())["result"]    # resumed until complete
+        assert (media / "100RICOH/R0000011.JPG").read_bytes() == big
+        gr.files["100RICOH/R0000012.JPG"], gr.ranges = big, False
+        gr.requests = 0
+        s = await sync()                                 # no resume possible: gives up
+        assert "viel steeds weg" in s["result"] and gr.requests == 5, (s, gr.requests)
+        assert not (media / "100RICOH/R0000012.JPG").exists()
+        gr.drop = 0
+        assert "1 nieuwe" in (await sync())["result"]
 
         mode.value = bytes([0])                          # person is taking photos
         await web.post("/api/run/sync")

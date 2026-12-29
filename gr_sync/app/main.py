@@ -13,7 +13,7 @@ from .camera import Camera
 from .mqtt import Bridge
 from .photos import PhotoStore
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 MEDIA = Path(os.environ.get("GR_MEDIA", "/media/ricoh-gr"))
 DATA = Path(os.environ.get("GR_DATA", "/data"))

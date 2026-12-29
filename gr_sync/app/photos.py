@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import shutil
+import time
 from pathlib import Path
 
 import aiohttp
@@ -30,6 +31,7 @@ class PhotoStore:
         self.target, self.known_file = target, known_file
         self.extensions = FORMATS[formats]
         self.first_sync, self.max_photos = first_sync, max_photos
+        self.retry_delay = 2.0
 
     def _known(self) -> set[str] | None:
         try:
@@ -56,7 +58,7 @@ class PhotoStore:
         return [f"{d['name']}/{f}" for d in data.get("dirs", []) for f in d.get("files", [])
                 if SAFE.fullmatch(d["name"]) and SAFE.fullmatch(f)]
 
-    async def sync(self, http: aiohttp.ClientSession, progress=lambda done, total: None):
+    async def sync(self, http: aiohttp.ClientSession, progress=lambda done, total, part: None):
         """Return (copied, left over, True on the very first run)."""
         listing = await self._list(http)
         known = self._known()
@@ -69,8 +71,8 @@ class PhotoStore:
                      if p not in known and Path(p).suffix.lower() in self.extensions)
         todo = new[: self.max_photos]
         for done, name in enumerate(todo):
-            progress(done, len(todo))
-            await self._copy(http, name)
+            progress(done, len(todo), 0)
+            await self._copy(http, name, lambda part, done=done: progress(done, len(todo), part))
             known.add(name)
             self._save(known)
         left = set(new[self.max_photos:])
@@ -81,21 +83,62 @@ class PhotoStore:
             self._save(set(listing) - left)
         return len(todo), len(left), first
 
-    async def _copy(self, http, name: str) -> None:
+    async def _download(self, http, name: str, part: Path, progress) -> None:
+        """Fetch into part, resuming when the camera drops the line.
+
+        Gives up after four attempts in a row that got no further than before.
+        """
+        part.unlink(missing_ok=True)
+        best = stalled = 0
+        started = time.monotonic()
+        while True:
+            have = part.stat().st_size if part.exists() else 0
+            total, error = None, None
+            try:
+                async with http.get(
+                    f"/v1/photos/{name}",
+                    headers={"Range": f"bytes={have}-"} if have else {},
+                    timeout=aiohttp.ClientTimeout(total=None, sock_connect=15, sock_read=20),
+                ) as r:
+                    r.raise_for_status()
+                    match = re.match(r"bytes (\d+)-\d+/(\d+)", r.headers.get("Content-Range", ""))
+                    resumed = r.status == 206 and match and int(match[1]) == have
+                    if r.status == 206 and not resumed:
+                        part.unlink(missing_ok=True)
+                        raise aiohttp.ClientPayloadError("unexpected range")
+                    total = int(match[2]) if resumed else r.content_length
+                    if shutil.disk_usage(self.target).free < KEEP_FREE + (total or 0):
+                        raise PhotoError("Te weinig schijfruimte (minder dan 2 GB vrij)")
+                    size = have if resumed else 0
+                    with part.open("ab" if resumed else "wb") as out:
+                        async for chunk in r.content.iter_any():
+                            out.write(chunk)
+                            size += len(chunk)
+                            if total:
+                                progress(size / total)
+            except (aiohttp.ClientError, TimeoutError) as err:
+                error = err
+            size = part.stat().st_size if part.exists() else 0
+            if error is None and size and (total is None or size == total):
+                seconds = max(time.monotonic() - started, 0.01)
+                log.info("%s: %.1f MB in %.0f s (%.0f kB/s)", name, size / 1e6, seconds,
+                         size / 1e3 / seconds)
+                return
+            stalled = 0 if size > best else stalled + 1
+            best = max(best, size)
+            log.warning("%s onderbroken op %.1f van %s MB (%s)", name, size / 1e6,
+                        f"{total / 1e6:.1f}" if total else "?", type(error).__name__)
+            if stalled >= 4:
+                raise PhotoError("De wifi-verbinding met de camera viel steeds weg. "
+                                 "Leg de camera dichter bij de computer en probeer opnieuw.")
+            await asyncio.sleep(self.retry_delay)
+
+    async def _copy(self, http, name: str, progress) -> None:
         dest = self.target / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         part = dest.with_name(dest.name + ".part")
         try:
-            timeout = aiohttp.ClientTimeout(total=300, sock_read=60)
-            async with http.get(f"/v1/photos/{name}", timeout=timeout) as r:
-                r.raise_for_status()
-                if shutil.disk_usage(self.target).free < KEEP_FREE + (r.content_length or 0):
-                    raise PhotoError("Te weinig schijfruimte (minder dan 2 GB vrij)")
-                with part.open("wb") as out:
-                    async for chunk in r.content.iter_chunked(1 << 18):
-                        out.write(chunk)
-            if not part.stat().st_size:
-                raise PhotoError(f"{name} kwam leeg binnen")
+            await self._download(http, name, part, progress)
             number, final = 1, dest
             while final.exists():  # never overwrite an earlier photo
                 if filecmp.cmp(part, final, shallow=False):
@@ -103,6 +146,5 @@ class PhotoStore:
                 number += 1
                 final = dest.with_stem(f"{dest.stem}_{number}")
             part.replace(final)
-            log.info("Opgehaald: %s (%.1f MB)", name, final.stat().st_size / 1e6)
         finally:
             part.unlink(missing_ok=True)

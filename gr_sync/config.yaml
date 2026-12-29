@@ -1,5 +1,5 @@
 name: GR Sync
-version: "0.2.0"
+version: "0.2.1"
 slug: gr_sync
 description: Koppelt een Ricoh GR III / IIIx via Bluetooth, wekt hem en kopieert nieuwe foto's naar de mediamap
 url: https://github.com/Hemmik/ha-gr-sync

@@ -1,7 +1,7 @@
 FROM python:3.13-slim-bookworm
 
 LABEL \
-  io.hass.version="0.2.0" \
+  io.hass.version="0.2.1" \
   io.hass.type="app" \
   io.hass.arch="aarch64|amd64"
 

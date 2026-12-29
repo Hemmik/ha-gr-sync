@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Valt de wifi tijdens een foto weg, dan gaat de app verder waar hij gebleven was
+- Stabielere wifi: geen achtergrondscans en geen stroombesparing tijdens het ophalen
+- Voortgang per foto, en signaalsterkte en snelheid in het logboek
+
 ## 0.2.0
 
 - Foto's ophalen via de wifi van de camera, naar de mediamap (jpg, dng of allebei)

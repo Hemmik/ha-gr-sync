@@ -98,12 +98,18 @@ class CameraWifi:
         raise WifiError("De wifi van de camera verscheen niet")
 
     async def _connect(self, point: str) -> None:
+        bssid = await self._get(point, ".AccessPoint", "HwAddress")
+        log.info("Signaal van de camera: %d%%", await self._get(point, ".AccessPoint", "Strength"))
         settings = {
             "connection": {"id": Variant("s", "gr-sync-camera"),
                            "type": Variant("s", "802-11-wireless"),
                            "autoconnect": Variant("b", False)},
             "802-11-wireless": {"ssid": Variant("ay", self.ssid.encode()),
-                                "mode": Variant("s", "infrastructure")},
+                                "mode": Variant("s", "infrastructure"),
+                                # A fixed BSSID stops background scans, which
+                                # interrupt a transfer; 2 disables power saving.
+                                "bssid": Variant("ay", bytes.fromhex(bssid.replace(":", ""))),
+                                "powersave": Variant("u", 2)},
             "802-11-wireless-security": {"key-mgmt": Variant("s", "wpa-psk"),
                                          "psk": Variant("s", self.password)},
             "ipv4": {"method": Variant("s", "auto"), "never-default": Variant("b", True),
