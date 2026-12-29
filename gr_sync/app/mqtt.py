@@ -32,6 +32,8 @@ def discovery(version: str) -> dict:
             "last_sync": sensor("last_sync", "Laatste sync", "mdi:clock-check",
                                 device_class="timestamp"),
             "photos": sensor("photos", "Nieuwe foto's laatste sync", "mdi:image-plus"),
+            "home": {"p": "binary_sensor", "unique_id": "gr_sync_home", "name": "Thuis",
+                     "device_class": "presence", "value_template": "{{ value_json.home }}"},
             "battery": sensor("battery", "Accu", "mdi:battery", device_class="enum",
                               options=["Vol", "Half", "Bijna leeg"]),
         },

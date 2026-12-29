@@ -33,6 +33,16 @@ De camera moet uit staan of in de weergavestand; in de opnamestand laat de app h
   nummers weer bereikt, anders kan een foto met een oude naam worden overgeslagen.
 - De app leent de wifi van de computer. Home Assistant moet daarom met een kabel verbonden zijn.
 
+## Automatisch ophalen
+
+De app luistert of de camera in de buurt is; die zendt ook uit als hij uit staat. Is hij een uur
+niet gezien en komt hij daarna terug, dan haalt de app na twee minuten nieuwe foto's op. Lukt dat
+niet, bijvoorbeeld omdat je de camera nog gebruikt, dan probeert hij het om de tien minuten
+opnieuw, hooguit zes keer. Foto's die je thuis maakt komen de eerstvolgende keer mee, of als je
+op de knop drukt.
+
+Een camera aan de USB-kabel of met een lege accu zendt niet uit en telt dus ook als weg.
+
 ## Testen
 
 - **Accu uitlezen** werkt ook als de camera uit staat.

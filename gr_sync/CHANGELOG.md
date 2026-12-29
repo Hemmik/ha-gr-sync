@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Automatisch ophalen als de camera terugkomt nadat hij een uur (instelbaar) weg was
+- Nieuwe sensor: camera thuis
+- Start mee met Home Assistant
+
 ## 0.2.1
 
 - Valt de wifi tijdens een foto weg, dan gaat de app verder waar hij gebleven was

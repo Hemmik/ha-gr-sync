@@ -8,6 +8,12 @@ configuration:
   max_photos:
     name: Maximum per sync
     description: The rest follows next time. Saves battery.
+  auto_sync:
+    name: Automatic sync
+    description: Copies new photos when the camera is back home.
+  away_minutes:
+    name: Away after (minutes)
+    description: How long the camera must be unseen to count as away.
   name_prefix:
     name: Camera name prefix
     description: Change only if the camera is not found.

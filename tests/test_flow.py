@@ -46,13 +46,18 @@ class Adapter(ServiceInterface):
     @dbus_method()
     def SetDiscoveryFilter(self, f: "a{sv}"): pass
 
+    discovering = False
+
     @dbus_method()
     def StartDiscovery(self):
+        if self.discovering:
+            raise DBusError("org.bluez.Error.InProgress", "Operation already in progress")
+        self.discovering = True
         loop = asyncio.get_running_loop()
         loop.call_later(0.2, lambda: DEVICE.emit_properties_changed({"RSSI": -50}))
 
     @dbus_method()
-    def StopDiscovery(self): pass
+    def StopDiscovery(self): self.discovering = False
 
     @dbus_method()
     def RemoveDevice(self, d: "o"):
@@ -284,6 +289,78 @@ class FakeGR:
         return app
 
 
+def presence_tests():
+    from app.presence import DEAF_AFTER, RETRIES, RETRY, SETTLE, Presence
+    p = Presence(3600, {}, 0)
+    t = 0
+    def run(seconds, camera, others=True):
+        """Advance in 30 s steps; return the times a sync was wanted."""
+        nonlocal t
+        fired = []
+        for _ in range(int(seconds // 30)):
+            t += 30
+            if others:
+                p.heard(False, t)
+            if camera and t % 240 == 0:       # sparse, as measured
+                p.heard(True, t)
+            if p.tick(t):
+                fired.append(t)
+                p.synced(run.ok, t)
+        return fired
+    run.ok = True
+    assert run(86400, camera=True) == [] and not p.away       # always home: nothing
+    assert run(3000, camera=False) == [] and not p.away       # short trip
+    assert run(1200, camera=True) == []
+    assert run(7200, camera=False) == [] and p.away           # long trip
+    start = t
+    fired = run(3600, camera=True)
+    assert len(fired) == 1 and SETTLE <= fired[0] - start <= SETTLE + 300
+    assert run(20000, camera=False, others=False) == [] and not p.away  # Bluetooth down
+    assert run(3000, camera=True) == [] and not p.away
+    run(7200, camera=False)
+    run.ok = False
+    fired = run(20000, camera=True)                           # failing: limited retries
+    assert len(fired) == RETRIES and fired[1] - fired[0] == RETRY, fired
+    p = Presence(3600, {"away": True, "pending": False}, t)   # restarted while away
+    run.ok = True
+    assert len(run(3600, camera=True)) == 1
+    print("presence OK")
+
+
+async def watcher_test(tmp, mode, network):
+    """Listening makes way for a sync and carries on afterwards."""
+    from app import camera as cam, presence
+    from app.main import build_app
+
+    camera = cam.Camera(Path(tmp) / "camera.json")
+    synced = []
+
+    async def sync():
+        synced.append(await camera.status())
+        return "ok"
+
+    camera.sync = sync
+    camera.state["presence"] = {"away": True, "pending": False}
+    presence.SETTLE = 0
+    app = build_app(camera, 60)
+    app["api"].bridge.run = lambda: asyncio.sleep(0)
+    watcher = app["api"].watcher
+    watcher.interval = 0.05
+    async with TestClient(TestServer(app)) as web:
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            if synced and watcher.scanner:
+                break
+        assert len(synced) == 1 and watcher.scanner, (synced, watcher.scanner)
+        await asyncio.sleep(1)
+        assert len(synced) == 1 and app["api"].bridge.state["home"] == "ON"
+        assert (await web.post("/api/run/status")).status == 200
+        await asyncio.sleep(1.5)
+        assert app["api"].ok and watcher.scanner, app["api"].result
+    assert ADAPTER.discovering is False
+    print("watcher OK")
+
+
 async def sync_tests(tmp, mode, network):
     from amqtt.broker import Broker
     from app import camera as cam, wifi
@@ -389,7 +466,7 @@ async def sync_tests(tmp, mode, network):
         state = json.loads(seen["gr_sync/state"])
         assert state["photos"] == 1 and state["battery"] == "Vol" and "T" in state["last_sync"], state
         assert state["status"].startswith("Mislukt")
-        assert len(json.loads(seen["homeassistant/device/gr_sync/config"])["cmps"]) == 5
+        assert len(json.loads(seen["homeassistant/device/gr_sync/config"])["cmps"]) == 6
         assert seen["gr_sync/online"] == "online"
         await web.close()
         await asyncio.sleep(0.5)
@@ -401,7 +478,8 @@ async def sync_tests(tmp, mode, network):
 
 
 async def main(tmp):
-    global BUS, DEVICE
+    global BUS, DEVICE, ADAPTER
+    presence_tests()
     from app import camera as cam
     from app.main import build_app
 
@@ -412,6 +490,7 @@ async def main(tmp):
             CLIENT[0] = msg.sender
     BUS.add_message_handler(spy)
     DEVICE, adapter = Device(), Adapter()
+    ADAPTER = adapter
     mode = Char(cam.OPMODE, bytes([2]))
     BUS.export("/org/bluez", Manager())
     BUS.export(HCI, adapter)
@@ -459,6 +538,7 @@ async def main(tmp):
         assert "stond al aan" in (await run("wake"))["result"]
         assert cam.Camera(Path(tmp) / "camera.json").state["address"]  # persisted
         await sync_tests(tmp, mode, network)
+        await watcher_test(tmp, mode, network)
         assert (await run("forget"))["ok"] and adapter.removed
         assert not (await state())["paired"]
     import app.main as m

@@ -8,6 +8,12 @@ configuration:
   max_photos:
     name: Maximum per keer
     description: Wat overblijft, komt de volgende keer mee. Spaart de accu.
+  auto_sync:
+    name: Automatisch ophalen
+    description: Haalt nieuwe foto's op als de camera weer thuis is.
+  away_minutes:
+    name: Weg na (minuten)
+    description: Zo lang moet de camera niet gezien zijn om als weg te tellen.
   name_prefix:
     name: Begin van de cameranaam
     description: Alleen aanpassen als de camera niet gevonden wordt.

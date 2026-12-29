@@ -5,9 +5,8 @@ A Home Assistant app (add-on) for the Ricoh GR III / GR IIIx.
 Based on [gr-sync](https://github.com/kinto0/gr-sync) by Kyle Into (kinto0), MIT licensed:
 the Bluetooth UUIDs and the wake sequence come from there.
 
-**Status: 0.2.0, experimental.** Pairing, waking and reading the battery work on a real
-GR IIIx with Home Assistant OS on a Raspberry Pi 4. Copying photos is new and has so far
-only been tested against a simulated camera.
+**Status: experimental.** Pairing, waking and copying photos work on a real GR IIIx with
+Home Assistant OS on a Raspberry Pi 4.
 
 What a sync does:
 
@@ -17,6 +16,7 @@ What a sync does:
 3. Copies new photos to `/media/ricoh-gr`. **Nothing is ever deleted from the camera.**
 4. Lets the camera switch off and gives the Wi-Fi back.
 
+It syncs on demand, and by itself when the camera returns after having been away for an hour.
 With an MQTT broker, Home Assistant gets a button and sensors.
 
 ## Install

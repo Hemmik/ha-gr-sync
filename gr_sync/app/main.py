@@ -5,6 +5,7 @@ import collections
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 from aiohttp import web
@@ -12,8 +13,9 @@ from aiohttp import web
 from .camera import Camera
 from .mqtt import Bridge
 from .photos import PhotoStore
+from .presence import Watcher
 
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 
 MEDIA = Path(os.environ.get("GR_MEDIA", "/media/ricoh-gr"))
 DATA = Path(os.environ.get("GR_DATA", "/data"))
@@ -39,7 +41,7 @@ async def only_ingress(request, handler):
 
 
 class Api:
-    def __init__(self, camera: Camera) -> None:
+    def __init__(self, camera: Camera, away_minutes: int | None = None) -> None:
         self.camera = camera
         self.busy: str | None = None
         self.result = ""
@@ -49,10 +51,15 @@ class Api:
         self.bridge.state = {"status": "Gereed", "last_sync": None, "photos": None,
                              "battery": None, **camera.state.get("ha", {})}
         camera.on_update = self.update
+        self.watcher = Watcher(
+            camera, away_minutes, lambda: self.start("sync"),
+            lambda away: self.bridge.update(home="OFF" if away else "ON"),
+        ) if away_minutes else None
+        self.bridge.state["home"] = None
 
     def update(self, **values) -> None:
         self.bridge.update(**values)
-        keep = {k: v for k, v in self.bridge.state.items() if k != "status"}
+        keep = {k: v for k, v in self.bridge.state.items() if k not in ("status", "home")}
         if keep != self.camera.state.get("ha", {}):
             self.camera._save(ha=keep)
 
@@ -74,7 +81,7 @@ class Api:
             return False
         self.busy, self.result = action, ""
         self.bridge.update(status="Bezig")
-        self.task = asyncio.create_task(self._run(getattr(self.camera, action)))
+        self.task = asyncio.create_task(self._run(action))
         return True
 
     async def run(self, request):
@@ -89,9 +96,11 @@ class Api:
             raise web.HTTPConflict(text="busy")
         return web.json_response({"started": action})
 
-    async def _run(self, work) -> None:
+    async def _run(self, action: str) -> None:
         try:
-            self.result, self.ok = await work(), True
+            if self.watcher:
+                await self.watcher.pause()
+            self.result, self.ok = await getattr(self.camera, action)(), True
             log.info(self.result)
         except asyncio.CancelledError:
             self.result, self.ok = "Gestopt", False
@@ -100,12 +109,20 @@ class Api:
             self.result, self.ok = str(err) or repr(err), False
             log.error("Mislukt: %s: %s", getattr(err, "type", type(err).__name__), self.result)
         finally:
+            if self.watcher:
+                if action == "sync":
+                    self.watcher.presence.synced(self.ok, time.monotonic())
+                self.watcher.resume()
             self.busy = None
             self.bridge.update(status="Gereed" if self.ok else f"Mislukt: {self.result}"[:250])
 
     async def background(self, _):
         mqtt = asyncio.create_task(self.bridge.run())
+        watch = asyncio.create_task(self.watcher.run()) if self.watcher else None
         yield
+        if watch:
+            watch.cancel()
+            await asyncio.wait([watch], timeout=3)
         if self.task and not self.task.done():  # gives the Wi-Fi back first
             self.task.cancel()
             await asyncio.wait([self.task], timeout=8)
@@ -127,8 +144,8 @@ class Api:
         return web.json_response({"ok": True})
 
 
-def build_app(camera: Camera) -> web.Application:
-    api = Api(camera)
+def build_app(camera: Camera, away_minutes: int | None = None) -> web.Application:
+    api = Api(camera, away_minutes)
     app = web.Application(middlewares=[only_ingress])
     app.add_routes([
         web.get("/", api.page), web.get("/api/state", api.state),
@@ -153,7 +170,8 @@ def main() -> None:
     store = PhotoStore(MEDIA, DATA / "known.json", options.get("formats", "jpg"),
                        options.get("first_sync", "new_only"), options.get("max_photos", 200))
     camera = Camera(DATA / "camera.json", options.get("name_prefix") or "GR_", store)
-    web.run_app(build_app(camera), port=PORT, access_log=None, print=None)
+    away = options.get("away_minutes", 60) if options.get("auto_sync", True) else None
+    web.run_app(build_app(camera, away), port=PORT, access_log=None, print=None)
 
 
 if __name__ == "__main__":
