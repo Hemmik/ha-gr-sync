@@ -6,7 +6,7 @@ Based on [gr-sync](https://github.com/kinto0/gr-sync) by Kyle Into (kinto0), MIT
 the Bluetooth UUIDs and the wake sequence come from there.
 
 **Status: experimental.** Pairing, waking and copying photos work on a real GR IIIx with
-Home Assistant OS on a Raspberry Pi 4.
+Home Assistant OS on a Raspberry Pi 4. Other hardware is untested; the GR IV is not supported.
 
 What a sync does:
 
@@ -23,10 +23,10 @@ With an MQTT broker, Home Assistant gets a button and sensors.
 
 1. In Home Assistant, open Settings → Apps → the app store → ⋮ → Repositories.
 2. Add `https://github.com/Hemmik/ha-gr-sync`, then install **GR Sync** and start it.
-3. Open the app's web page and follow [the instructions (Dutch)](gr_sync/DOCS.md).
+3. Open the app's web page and follow [the instructions](gr_sync/DOCS.md).
 
 Needs Home Assistant OS on hardware with Bluetooth, Wi-Fi and a network cable, near the camera.
-The interface is in Dutch.
+The app speaks English and Dutch ([Nederlandse handleiding](gr_sync/DOCS.nl.md)).
 
 ## Credits
 

@@ -289,6 +289,32 @@ class FakeGR:
         return app
 
 
+def language_tests():
+    """Every text shown to people has a Dutch version with the same placeholders."""
+    import ast
+    import re
+
+    from app import i18n
+    used = set()
+    for file in Path(i18n.__file__).parent.glob("*.py"):
+        for node in ast.walk(ast.parse(file.read_text())):
+            if not (isinstance(node, ast.Call) and node.args):
+                continue
+            f = node.func
+            is_log = isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "log" \
+                and f.attr in ("info", "warning", "error")
+            if (is_log or isinstance(f, ast.Name) and f.id == "tr") and isinstance(node.args[0], ast.Constant):
+                used.add(node.args[0].value)
+    missing = used - set(i18n.NL) - {"%s"}
+    assert not missing and len(used) > 50, missing
+    for en, nl in i18n.NL.items():
+        assert re.findall(r"%[\d.]*[a-z%]", en) == re.findall(r"%[\d.]*[a-z%]", nl), en
+    assert i18n.tr("Photo %d of %d (%d%%)", 1, 2, 30) == "Photo 1 of 2 (30%)"
+    i18n.language = "nl"  # the other tests check the Dutch texts
+    assert i18n.tr("Photo %d of %d (%d%%)", 1, 2, 30) == "Foto 1 van 2 (30%)"
+    print("language OK")
+
+
 def presence_tests():
     from app.presence import DEAF_AFTER, RETRIES, RETRY, SETTLE, Presence
     p = Presence(3600, {}, 0)
@@ -479,6 +505,7 @@ async def sync_tests(tmp, mode, network):
 
 async def main(tmp):
     global BUS, DEVICE, ADAPTER
+    language_tests()
     presence_tests()
     from app import camera as cam
     from app.main import build_app

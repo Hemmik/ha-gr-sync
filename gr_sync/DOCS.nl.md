@@ -1,0 +1,59 @@
+# GR Sync
+
+[English](DOCS.md)
+
+Haalt nieuwe foto's van een Ricoh GR III / IIIx naar de mediamap. Er wordt nooit iets van de
+camera gewist.
+
+## Camera instellen
+
+Onder **E6 Wireless Connection**:
+
+- Bluetooth Setting → Action Mode: **On anytime**
+- Smartphone Link → Image Transfer while Off: **On**
+
+Haal de USB-kabel uit de camera: met kabel werkt de draadloze verbinding niet.
+
+## Koppelen
+
+1. Leg de camera bij de Home Assistant-computer.
+2. Zet Bluetooth op je telefoon tijdelijk uit, zodat die de camera niet bezet houdt.
+3. Start de koppelfunctie op de camera en kies **Koppelen** op de webpagina van de app.
+4. Vul binnen 30 seconden de zes cijfers van het camerascherm in.
+
+## Foto's ophalen
+
+Druk op **Foto's ophalen**, op de webpagina of met de knop in Home Assistant (via MQTT).
+De camera moet uit staan of in de weergavestand; in de opnamestand laat de app hem met rust.
+
+- De **eerste keer** worden alleen de bestaande foto's genoteerd, niet opgehaald. Alles wat je
+  daarna maakt, komt mee. Wil je toch alles, zet dan vóór de eerste keer `first_sync` op
+  `everything`.
+- De foto's staan in **Media → ricoh-gr**, in dezelfde mappen als op de camera.
+- Een bestaande foto wordt nooit overschreven: een andere foto met dezelfde naam krijgt `_2`.
+- Kaart geformatteerd en beginnen de nummers opnieuw? Haal dan één keer op vóórdat je de oude
+  nummers weer bereikt, anders kan een foto met een oude naam worden overgeslagen.
+- De app leent de wifi van de computer. Home Assistant moet daarom met een kabel verbonden zijn.
+
+## Automatisch ophalen
+
+De app luistert of de camera in de buurt is; die zendt ook uit als hij uit staat. Is hij een uur
+niet gezien en komt hij daarna terug, dan haalt de app na twee minuten nieuwe foto's op. Lukt dat
+niet, bijvoorbeeld omdat je de camera nog gebruikt, dan probeert hij het om de tien minuten
+opnieuw, hooguit zes keer. Foto's die je thuis maakt komen de eerstvolgende keer mee, of als je
+op de knop drukt.
+
+Een camera aan de USB-kabel of met een lege accu zendt niet uit en telt dus ook als weg.
+
+## Testen
+
+- **Accu uitlezen** werkt ook als de camera uit staat.
+- **Camera wekken** zet de camera in de weergavestand, met de lens ingeschoven. Zet hem
+  daarna zelf uit of wacht op de automatische uitschakeling.
+
+## Problemen
+
+- *Camera niet gevonden, 0 andere apparaten*: Bluetooth van de computer werkt niet.
+- *Camera niet gevonden, wel andere apparaten*: te ver weg, verkeerde instelling, of de
+  camera heeft een andere naam. Pas dan `name_prefix` aan.
+- *Koppelen mislukt steeds*: verwijder de oude koppeling op de camera en probeer opnieuw.

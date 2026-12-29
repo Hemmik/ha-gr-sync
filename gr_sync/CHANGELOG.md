@@ -1,23 +1,28 @@
 # Changelog
 
+## 0.4.0
+
+- English and Dutch. The web page follows your browser; messages and sensor names follow the
+  new `language` option
+
 ## 0.3.0
 
-- Automatisch ophalen als de camera terugkomt nadat hij een uur (instelbaar) weg was
-- Nieuwe sensor: camera thuis
-- Start mee met Home Assistant
+- Copies photos by itself when the camera returns after being away for an hour (adjustable)
+- New sensor: camera at home
+- Starts together with Home Assistant
 
 ## 0.2.1
 
-- Valt de wifi tijdens een foto weg, dan gaat de app verder waar hij gebleven was
-- Stabielere wifi: geen achtergrondscans en geen stroombesparing tijdens het ophalen
-- Voortgang per foto, en signaalsterkte en snelheid in het logboek
+- Resumes a photo when the Wi-Fi drops halfway
+- Steadier Wi-Fi: no background scans and no power saving while copying
+- Progress per photo; signal strength and speed in the log
 
 ## 0.2.0
 
-- Foto's ophalen via de wifi van de camera, naar de mediamap (jpg, dng of allebei)
-- Knop en sensoren in Home Assistant via MQTT
-- Accu als vol / half / bijna leeg, omdat de camera alleen grove stappen doorgeeft
+- Copies photos over the camera's Wi-Fi to the media folder (jpg, dng or both)
+- Button and sensors in Home Assistant through MQTT
+- Battery as full / half / almost empty, because the camera only reports rough steps
 
 ## 0.1.0
 
-- Eerste testversie: koppelen, accu uitlezen en wekken via Bluetooth
+- First test version: pairing, reading the battery and waking over Bluetooth

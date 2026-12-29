@@ -15,6 +15,7 @@ import aiohttp
 from bleak import BleakClient, BleakScanner
 
 from . import agent
+from .i18n import tr
 from .photos import PhotoStore
 from .wifi import CameraWifi
 
@@ -25,14 +26,14 @@ PASSWORD = "0f38279c-fe9e-461b-8596-81287e8c9a81"
 NETWORK = "9111cdd0-9f01-45c4-a2d4-e09e8fb0424d"
 SSID = "90638e5a-e77d-409d-b550-78f7e1ca5ab4"
 OPMODE = "1452335a-ec7f-4877-b8ab-0f72e18bb295"
-OPMODES = {0: "opname", 1: "weergave", 2: "slaapstand (Bluetooth)"}
+OPMODES = {0: "capture", 1: "playback", 2: "standby (Bluetooth)"}
 
 
 def battery_label(raw: bytes) -> str | None:
     """The camera reports coarse steps (seen: 100 and 66), not a percentage."""
     if not raw:
         return None
-    return "Vol" if raw[0] > 80 else "Half" if raw[0] > 40 else "Bijna leeg"
+    return "Full" if raw[0] > 80 else "Half" if raw[0] > 40 else "Almost empty"
 
 
 class CameraError(Exception):
@@ -75,23 +76,23 @@ class Camera:
             name = adv.local_name or device.name or ""
             return name.startswith(self.name_prefix)
 
-        log.info("Zoeken naar de camera (max. %d s)...", timeout)
+        log.info("Looking for the camera (up to %d s)...", timeout)
         found = await BleakScanner.find_device_by_filter(match, timeout=timeout)
         if not found:
             raise CameraError(
-                f"Camera niet gevonden; wel {len(seen)} andere Bluetooth-apparaten gezien. "
-                "Leg hem dichterbij, haal de USB-kabel eruit en controleer 'On anytime'."
+                tr("Camera not found, but %d other Bluetooth devices were. Move it closer, "
+                   "unplug its USB cable and check 'On anytime'.", len(seen))
             )
-        log.info("Gevonden: %s (%s)", found.name, found.address)
+        log.info("Found: %s (%s)", found.name, found.address)
         return found
 
     async def pair(self) -> str:
         device = await self._find()
         path = device.details["path"]
-        log.info("Koppelen...")
+        log.info("Pairing...")
         await agent.pair(path, self.prompt)
         self._save(address=device.address, name=device.name, path=path)
-        return "Gekoppeld"
+        return tr("Paired")
 
     async def forget(self) -> str:
         path = self.state.get("path")
@@ -99,14 +100,14 @@ class Camera:
             try:
                 await agent.forget(path)
             except Exception as err:  # already gone from BlueZ
-                log.info("Verwijderen uit Bluetooth: %s", err)
+                log.info("Removing it from Bluetooth: %s", err)
         self.state = {}
         self._save()
-        return "Koppeling vergeten. Verwijder hem zo nodig ook op de camera."
+        return tr("Pairing forgotten. Remove it on the camera too if needed.")
 
     async def _session(self, work, attempts: int = 4, done=lambda: False):
         if not self.state.get("address"):
-            raise CameraError("Nog niet gekoppeld")
+            raise CameraError(tr("Not paired yet"))
         last: Exception | None = None
         for attempt in range(1, attempts + 1):
             try:
@@ -119,7 +120,7 @@ class Camera:
                 last = err
                 if done():
                     break
-                log.warning("Poging %d/%d mislukt: %s", attempt, attempts, err or repr(err))
+                log.warning("Attempt %d/%d failed: %s", attempt, attempts, err or repr(err))
                 if attempt < attempts:
                     await asyncio.sleep(self.retry_delay)
         raise last
@@ -129,30 +130,30 @@ class Camera:
             battery = list(await client.read_gatt_char(BATTERY))
             mode = list(await client.read_gatt_char(OPMODE))
             ssid = bytes(await client.read_gatt_char(SSID)).decode(errors="replace").strip("\x00")
-            log.info("Ruwe waarden: accu=%s stand=%s", battery, mode)
+            log.info("Raw values: battery=%s mode=%s", battery, mode)
             return battery, mode, ssid
 
         battery, mode, ssid = await self._session(work)
-        level = (battery_label(bytes(battery)) or "onbekend").lower()
-        label = OPMODES.get(mode[0], str(mode)) if mode else "onbekend"
+        level = tr(battery_label(bytes(battery)) or "unknown").lower()
+        label = tr(OPMODES.get(mode[0], str(mode)) if mode else "unknown")
         self.on_update(battery=battery_label(bytes(battery)))
-        return f"Accu {level}, stand: {label}, wifi-naam: {ssid}"
+        return tr("Battery %s, mode: %s, Wi-Fi name: %s", level, label, ssid)
 
     async def wake(self) -> str:
         """Switch from Bluetooth standby to playback; the lens stays in."""
         async def work(client):
             mode = list(await client.read_gatt_char(OPMODE))
-            log.info("Stand voor wekken: %s", mode)
+            log.info("Mode before waking: %s", mode)
             if mode != [2]:
-                return "Camera stond al aan"
+                return tr("The camera was already on")
             await client.write_gatt_char(OPMODE, bytes([1]), response=True)
             for _ in range(20):
                 await asyncio.sleep(0.5)
                 mode = list(await client.read_gatt_char(OPMODE))
                 if mode != [2]:
-                    log.info("Stand na wekken: %s", mode)
-                    return "Camera is wakker"
-            raise CameraError("Wekopdracht geaccepteerd, maar de camera bleef in slaapstand")
+                    log.info("Mode after waking: %s", mode)
+                    return tr("The camera is awake")
+            raise CameraError(tr("The camera accepted the wake command but stayed in standby"))
 
         return await self._session(work)
 
@@ -165,7 +166,7 @@ class Camera:
             self.on_update(battery=battery)
             mode = list(await client.read_gatt_char(OPMODE))
             if mode == [0]:
-                raise CameraInUse("De camera staat aan in de opnamestand. Zet hem uit en probeer opnieuw.")
+                raise CameraInUse(tr("The camera is on in capture mode. Switch it off and try again."))
             names = [bytes(await client.read_gatt_char(c)).decode().strip("\x00")
                      for c in (SSID, PASSWORD)]
             # Access point first, then wake: the order the official app uses.
@@ -185,15 +186,15 @@ class Camera:
         except Exception as err:
             if not ready:
                 raise
-            log.info("Bluetooth viel weg na het wekken (%s); door met wifi", err)
+            log.info("Bluetooth dropped after waking (%s); going on with Wi-Fi", err)
         return ready[0], ready[1]
 
     async def sync(self) -> str:
         if self.store is None:
-            raise CameraError("Geen fotomap ingesteld")
-        self.on_update(status="Camera wekken")
+            raise CameraError("No photo folder set")
+        self.on_update(status=tr("Waking the camera"))
         ssid, password = await self._start_wifi()
-        self.on_update(status="Verbinden met camera")
+        self.on_update(status=tr("Connecting to the camera"))
         async with CameraWifi(ssid, password):
             async with aiohttp.ClientSession(
                 self.url, connector=aiohttp.TCPConnector(force_close=True)
@@ -205,13 +206,13 @@ class Camera:
                     await asyncio.shield(self._finish(http))
         self.on_update(photos=copied, last_sync=datetime.now().astimezone().isoformat())
         if first and self.store.first_sync == "new_only":
-            return "Klaar: bestaande foto's overgeslagen. Vanaf nu haal ik nieuwe foto's op."
-        text = {0: "Geen nieuwe foto's", 1: "1 nieuwe foto opgehaald"}.get(
-            copied, f"{copied} nieuwe foto's opgehaald")
-        return text + (f", nog {left} voor de volgende keer" if left else "")
+            return tr("Done: existing photos skipped. From now on, new photos are copied.")
+        text = (tr("%d new photos copied", copied) if copied > 1
+                else tr("1 new photo copied") if copied else tr("No new photos"))
+        return text + (tr(", %d left for next time", left) if left else "")
 
     def _progress(self, done: int, total: int, part: float) -> None:
-        text = f"Foto {done + 1} van {total} ({int(part * 10) * 10}%)"
+        text = tr("Photo %d of %d (%d%%)", done + 1, total, int(part * 10) * 10)
         if text != self._shown:  # steps of ten, to keep Home Assistant's history small
             self._shown = text
             self.on_update(status=text)
@@ -221,6 +222,6 @@ class Camera:
         """Let the camera switch itself off; it may drop the line while doing so."""
         try:
             async with http.post("/v1/device/finish", timeout=aiohttp.ClientTimeout(total=10)):
-                log.info("Camera gaat uit")
+                log.info("The camera is switching off")
         except (aiohttp.ClientError, TimeoutError):
             pass

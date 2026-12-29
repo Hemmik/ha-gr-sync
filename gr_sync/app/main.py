@@ -10,12 +10,14 @@ from pathlib import Path
 
 from aiohttp import web
 
+from . import i18n
 from .camera import Camera
+from .i18n import tr
 from .mqtt import Bridge
 from .photos import PhotoStore
 from .presence import Watcher
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 MEDIA = Path(os.environ.get("GR_MEDIA", "/media/ricoh-gr"))
 DATA = Path(os.environ.get("GR_DATA", "/data"))
@@ -48,8 +50,11 @@ class Api:
         self.ok = True
         self.task: asyncio.Task | None = None
         self.bridge = Bridge(VERSION, lambda: self.start("sync"))
-        self.bridge.state = {"status": "Gereed", "last_sync": None, "photos": None,
+        self.bridge.state = {"status": tr("Ready"), "last_sync": None, "photos": None,
                              "battery": None, **camera.state.get("ha", {})}
+        # Up to 0.3.0 the battery was stored in Dutch.
+        old = {"Vol": "Full", "Bijna leeg": "Almost empty"}
+        self.bridge.state["battery"] = old.get(self.bridge.state["battery"], self.bridge.state["battery"])
         camera.on_update = self.update
         self.watcher = Watcher(
             camera, away_minutes, lambda: self.start("sync"),
@@ -77,10 +82,10 @@ class Api:
 
     def start(self, action: str) -> bool:
         if self.busy:
-            log.info("Al bezig; opdracht overgeslagen")
+            log.info("Already busy; command skipped")
             return False
         self.busy, self.result = action, ""
-        self.bridge.update(status="Bezig")
+        self.bridge.update(status=tr("Busy"))
         self.task = asyncio.create_task(self._run(action))
         return True
 
@@ -101,20 +106,20 @@ class Api:
             if self.watcher:
                 await self.watcher.pause()
             self.result, self.ok = await getattr(self.camera, action)(), True
-            log.info(self.result)
+            log.info("%s", self.result)
         except asyncio.CancelledError:
-            self.result, self.ok = "Gestopt", False
-            log.info("Gestopt")
+            self.result, self.ok = tr("Stopped"), False
+            log.info("Stopped")
         except Exception as err:
             self.result, self.ok = str(err) or repr(err), False
-            log.error("Mislukt: %s: %s", getattr(err, "type", type(err).__name__), self.result)
+            log.error("Failed: %s: %s", getattr(err, "type", type(err).__name__), self.result)
         finally:
             if self.watcher:
                 if action == "sync":
                     self.watcher.presence.synced(self.ok, time.monotonic())
                 self.watcher.resume()
             self.busy = None
-            self.bridge.update(status="Gereed" if self.ok else f"Mislukt: {self.result}"[:250])
+            self.bridge.update(status=tr("Ready") if self.ok else tr("Failed: %s", self.result)[:250])
 
     async def background(self, _):
         mqtt = asyncio.create_task(self.bridge.run())
@@ -166,7 +171,9 @@ def main() -> None:
         options = json.loads((DATA / "options.json").read_text())
     except (OSError, ValueError):
         options = {}
-    log.info("GR Sync %s gestart", VERSION)
+    i18n.language = options.get("language", "en")
+    log.addFilter(i18n.translate_log)
+    log.info("GR Sync %s started", VERSION)
     store = PhotoStore(MEDIA, DATA / "known.json", options.get("formats", "jpg"),
                        options.get("first_sync", "new_only"), options.get("max_photos", 200))
     camera = Camera(DATA / "camera.json", options.get("name_prefix") or "GR_", store)

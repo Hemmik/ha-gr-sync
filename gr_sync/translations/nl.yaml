@@ -1,4 +1,7 @@
 configuration:
+  language:
+    name: Taal
+    description: Taal van meldingen, logboek en sensornamen. De webpagina volgt je browser.
   formats:
     name: Bestandsformaat
     description: "jpg, dng (raw) of both (allebei). De camera moet het formaat zelf opslaan."

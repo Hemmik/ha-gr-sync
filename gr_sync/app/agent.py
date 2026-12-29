@@ -62,7 +62,7 @@ class Agent(ServiceInterface):
 
     async def _passkey(self, device: str) -> str:
         self._check(device)
-        log.info("De camera vraagt om een code: vul de zes cijfers van het camerascherm in")
+        log.info("The camera asks for a code: enter the six digits on its screen")
         return await self.prompt.ask("passkey")
 
     @dbus_method()
@@ -82,12 +82,12 @@ class Agent(ServiceInterface):
     @dbus_method()
     def DisplayPasskey(self, device: "o", passkey: "u", entered: "q"):
         self._check(device)
-        log.info("Vul deze code in op de camera: %06d", passkey)
+        log.info("Enter this code on the camera: %06d", passkey)
 
     @dbus_method()
     def DisplayPinCode(self, device: "o", pincode: "s"):
         self._check(device)
-        log.info("Vul deze code in op de camera: %s", pincode)
+        log.info("Enter this code on the camera: %s", pincode)
 
     @dbus_method()
     def RequestAuthorization(self, device: "o"):

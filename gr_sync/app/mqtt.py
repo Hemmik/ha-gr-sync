@@ -9,6 +9,8 @@ import os
 import aiohttp
 import aiomqtt
 
+from .i18n import tr
+
 log = logging.getLogger("gr_sync")
 BASE = "gr_sync"
 DISCOVERY = "homeassistant/device/gr_sync/config"
@@ -25,17 +27,17 @@ def discovery(version: str) -> dict:
         "availability_topic": f"{BASE}/online",
         "state_topic": f"{BASE}/state",
         "cmps": {
-            "sync": {"p": "button", "unique_id": "gr_sync_sync", "name": "Foto's ophalen",
+            "sync": {"p": "button", "unique_id": "gr_sync_sync", "name": tr("Copy photos"),
                      "icon": "mdi:camera-wireless", "command_topic": f"{BASE}/command",
                      "payload_press": "sync"},
-            "status": sensor("status", "Status", "mdi:camera"),
-            "last_sync": sensor("last_sync", "Laatste sync", "mdi:clock-check",
+            "status": sensor("status", tr("Status"), "mdi:camera"),
+            "last_sync": sensor("last_sync", tr("Last sync"), "mdi:clock-check",
                                 device_class="timestamp"),
-            "photos": sensor("photos", "Nieuwe foto's laatste sync", "mdi:image-plus"),
-            "home": {"p": "binary_sensor", "unique_id": "gr_sync_home", "name": "Thuis",
+            "photos": sensor("photos", tr("New photos last sync"), "mdi:image-plus"),
+            "home": {"p": "binary_sensor", "unique_id": "gr_sync_home", "name": tr("Home"),
                      "device_class": "presence", "value_template": "{{ value_json.home }}"},
-            "battery": sensor("battery", "Accu", "mdi:battery", device_class="enum",
-                              options=["Vol", "Half", "Bijna leeg"]),
+            "battery": sensor("battery", tr("Battery"), "mdi:battery", device_class="enum",
+                              options=[tr("Full"), tr("Half"), tr("Almost empty")]),
         },
     }
 
@@ -71,10 +73,10 @@ class Bridge:
                 if conf:
                     await self._session(conf)
                 elif not told:
-                    log.warning("Geen MQTT gevonden: de knop en sensoren in HA ontbreken")
+                    log.warning("No MQTT found: the button and sensors in Home Assistant are missing")
                     told = True
             except (aiomqtt.MqttError, aiohttp.ClientError, TimeoutError, KeyError) as err:
-                log.warning("MQTT: %s; over 30 s opnieuw", err)
+                log.warning("MQTT: %s; retrying in 30 s", err)
             await asyncio.sleep(30)
 
     async def _session(self, conf: dict) -> None:
@@ -87,7 +89,7 @@ class Bridge:
             await client.subscribe(f"{BASE}/command", qos=1)
             await client.publish(DISCOVERY, json.dumps(discovery(self.version)), qos=1, retain=True)
             await client.publish(f"{BASE}/online", "online", qos=1, retain=True)
-            log.info("Verbonden met MQTT")
+            log.info("Connected to MQTT")
             self.changed.set()
             sender = asyncio.create_task(self._send(client))
             try:
@@ -105,4 +107,6 @@ class Bridge:
         while True:
             await self.changed.wait()
             self.changed.clear()
-            await client.publish(f"{BASE}/state", json.dumps(self.state), qos=1, retain=True)
+            battery = self.state.get("battery")
+            state = {**self.state, "battery": tr(battery) if battery else None}
+            await client.publish(f"{BASE}/state", json.dumps(state), qos=1, retain=True)

@@ -1,4 +1,7 @@
 configuration:
+  language:
+    name: Language
+    description: Language of messages, log and sensor names. The web page follows your browser.
   formats:
     name: File format
     description: "jpg, dng (raw) or both. The camera itself must save that format."

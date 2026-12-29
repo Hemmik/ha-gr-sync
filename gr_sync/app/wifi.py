@@ -13,6 +13,8 @@ import logging
 from dbus_fast import BusType, DBusError, Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 
+from .i18n import tr
+
 log = logging.getLogger("gr_sync")
 NM, ROOT = "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager"
 PROPS = "org.freedesktop.DBus.Properties"
@@ -52,7 +54,7 @@ class CameraWifi:
                     await self._connect(point)
                     return self
                 except WifiError as err:
-                    log.warning("Wifi-poging %d/3: %s", attempt + 1, err)
+                    log.warning("Wi-Fi attempt %d/3: %s", attempt + 1, err)
                     await self._drop()
                     if attempt == 2:
                         raise
@@ -69,7 +71,7 @@ class CameraWifi:
             if await self._get(path, ".Device", "DeviceType") == WIFI_DEVICE:
                 self.device = path
                 return
-        raise WifiError("Deze computer heeft geen bruikbare wifi")
+        raise WifiError(tr("This computer has no usable Wi-Fi"))
 
     async def _remember_current(self) -> None:
         active = await self._get(self.device, ".Device", "ActiveConnection")
@@ -77,13 +79,13 @@ class CameraWifi:
             self.previous = await self._get(active, ".Connection.Active", "Connection")
         primary = await self._get(ROOT, "", "PrimaryConnection")
         if active != "/" and active == primary:
-            raise WifiError("Home Assistant gebruikt deze wifi zelf; sluit eerst een netwerkkabel aan")
+            raise WifiError(tr("Home Assistant itself uses this Wi-Fi; connect a network cable first"))
 
     async def _find_camera(self) -> str:
         wanted = self.ssid.encode()
         wireless = f"{NM}.Device.Wireless"
         end = asyncio.get_running_loop().time() + self.scan_time
-        log.info("Wachten op de wifi van de camera (%s)...", self.ssid)
+        log.info("Waiting for the camera's Wi-Fi (%s)...", self.ssid)
         while asyncio.get_running_loop().time() < end:
             # NetworkManager refuses scans in quick succession; just try again.
             with contextlib.suppress(DBusError):
@@ -95,11 +97,11 @@ class CameraWifi:
                     with contextlib.suppress(DBusError):  # it may vanish meanwhile
                         if bytes(await self._get(path, ".AccessPoint", "Ssid")) == wanted:
                             return path
-        raise WifiError("De wifi van de camera verscheen niet")
+        raise WifiError(tr("The camera's Wi-Fi did not appear"))
 
     async def _connect(self, point: str) -> None:
         bssid = await self._get(point, ".AccessPoint", "HwAddress")
-        log.info("Signaal van de camera: %d%%", await self._get(point, ".AccessPoint", "Strength"))
+        log.info("Camera signal: %d%%", await self._get(point, ".AccessPoint", "Strength"))
         settings = {
             "connection": {"id": Variant("s", "gr-sync-camera"),
                            "type": Variant("s", "802-11-wireless"),
@@ -128,15 +130,15 @@ class CameraWifi:
             if state == ACTIVATED:
                 break
             if state == DEACTIVATED:
-                raise WifiError("De camera weigerde de wifi-verbinding")
+                raise WifiError(tr("The camera refused the Wi-Fi connection"))
             await asyncio.sleep(0.5)
         else:
-            raise WifiError("Verbinden met de wifi van de camera duurde te lang")
+            raise WifiError(tr("Connecting to the camera's Wi-Fi took too long"))
         config = await self._get(self.device, ".Device", "Ip4Config")
         addresses = await self._get(config, ".IP4Config", "AddressData")
         if not any(a["address"].value.startswith("192.168.0.") for a in addresses):
-            raise WifiError("Onverwacht netwerkadres op de wifi van de camera")
-        log.info("Verbonden met de wifi van de camera")
+            raise WifiError(tr("Unexpected network address on the camera's Wi-Fi"))
+        log.info("Connected to the camera's Wi-Fi")
 
     async def _drop(self) -> None:
         if self.active:
@@ -158,9 +160,9 @@ class CameraWifi:
                 if using != self.previous:
                     await self._call(ROOT, NM, "ActivateConnection", "ooo",
                                      [self.previous, self.device, "/"])
-                    log.info("Wifi van Home Assistant teruggezet op het eigen netwerk")
+                    log.info("Home Assistant's Wi-Fi is back on its own network")
         except (DBusError, TimeoutError) as err:
-            log.warning("Wifi terugzetten: %s (NetworkManager probeert het zelf opnieuw)", err)
+            log.warning("Restoring the Wi-Fi: %s (NetworkManager retries by itself)", err)
         finally:
             self.bus.disconnect()
             self.bus = None

@@ -45,14 +45,14 @@ class Presence:
         self.last_seen = now
         if self.away:
             self.away, self.due, self.tries = False, now + SETTLE, 0
-            log.info("Camera is terug; over %d minuten haal ik nieuwe foto's op", SETTLE // 60)
+            log.info("The camera is back; copying new photos in %d minutes", SETTLE // 60)
 
     def tick(self, now: float) -> bool:
         """Return True when a sync should start now."""
         if (not self.away and now - self.last_seen > self.away_after
                 and now - self.last_any < DEAF_AFTER):
             self.away, self.due = True, None
-            log.info("Camera al %d minuten niet gezien", self.away_after // 60)
+            log.info("Camera not seen for %d minutes", self.away_after // 60)
         return self.due is not None and now >= self.due
 
     def synced(self, ok: bool, now: float) -> None:
@@ -62,7 +62,10 @@ class Presence:
         elif self.due is not None:
             self.tries += 1
             self.due = now + RETRY if self.tries < RETRIES else None
-            log.info("Over 10 minuten opnieuw" if self.due else "Automatisch ophalen opgegeven")
+            if self.due:
+                log.info("Trying again in 10 minutes")
+            else:
+                log.info("Giving up on the automatic sync")
 
 
 class Watcher:
@@ -116,7 +119,7 @@ class Watcher:
                     warned = False
                 except Exception as err:
                     if not warned:
-                        log.warning("Luisteren naar de camera lukt niet: %s", err or repr(err))
+                        log.warning("Cannot listen for the camera: %s", err or repr(err))
                         warned = True
                     await asyncio.sleep(30)
                 if not self.paused and self.presence.tick(time.monotonic()):

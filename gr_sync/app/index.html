@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GR Sync</title>
@@ -17,39 +17,44 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;border-top:1px s
 [hidden]{display:none!important}
 </style>
 <h1>GR Sync</h1>
-<p id="status">Laden...</p>
+<p id="status">Loading...</p>
 <div>
-<button id="pair" class="main" data-a="pair">Koppelen</button>
-<button data-a="sync" class="main need">Foto's ophalen</button>
-<button id="stop" hidden>Stoppen</button>
-<button data-a="status" class="need">Accu uitlezen</button>
-<button data-a="wake" class="need">Camera wekken</button>
-<button data-a="forget" class="need">Vergeten</button>
+<button id="pair" class="main" data-a="pair">Pair</button>
+<button data-a="sync" class="main need">Copy photos</button>
+<button id="stop" hidden>Stop</button>
+<button data-a="status" class="need">Read battery</button>
+<button data-a="wake" class="need">Wake camera</button>
+<button data-a="forget" class="need">Forget</button>
 </div>
 <form id="prompt" hidden>
 <div id="ask"></div>
-<input id="code" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" aria-label="Code van zes cijfers">
-<button class="main" id="ok">Bevestigen</button>
-<button type="button" id="no">Klopt niet</button>
+<input id="code" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" aria-label="Six-digit code">
+<button class="main" id="ok">Confirm</button>
+<button type="button" id="no">No match</button>
 </form>
 <p id="result" role="status"></p>
 <pre id="log"></pre>
 <script>
+const NL={'Loading...':'Laden...','Pair':'Koppelen','Copy photos':"Foto's ophalen",'Stop':'Stoppen','Read battery':'Accu uitlezen','Wake camera':'Camera wekken','Forget':'Vergeten','Confirm':'Bevestigen','No match':'Klopt niet','Six-digit code':'Code van zes cijfers','No connection to the app':'Geen verbinding met de app','Busy':'Bezig','Paired with ':'Gekoppeld met ','Not paired yet':'Nog niet gekoppeld','Are you sure?':'Zeker weten?','Enter the code on the camera screen within 30 seconds:':'Vul binnen 30 seconden de code van het camerascherm in:','Does the camera show this code too? ':'Staat deze code ook op de camera? '};
+const nl=(navigator.language||'').toLowerCase().startsWith('nl'),t=x=>nl&&NL[x]||x;
+document.documentElement.lang=nl?'nl':'en';
+document.querySelectorAll('button,#status').forEach(e=>e.textContent=t(e.textContent));
+document.getElementById('code').setAttribute('aria-label',t('Six-digit code'));
 const $=i=>document.getElementById(i);let shown=null;
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})}).then(tick);
 async function tick(){
-  let s;try{const r=await fetch('api/state');if(!r.ok)throw 0;s=await r.json()}catch{$('status').textContent='Geen verbinding met de app';return}
-  $('status').textContent=s.busy?(s.busy==='sync'?s.progress:'Bezig')+'...':s.paired?'Gekoppeld met '+(s.name||'camera'):'Nog niet gekoppeld';
+  let s;try{const r=await fetch('api/state');if(!r.ok)throw 0;s=await r.json()}catch{$('status').textContent=t('No connection to the app');return}
+  $('status').textContent=s.busy?(s.busy==='sync'?s.progress:t('Busy'))+'...':s.paired?t('Paired with ')+(s.name||'camera'):t('Not paired yet');
   document.querySelectorAll('[data-a]').forEach(b=>b.disabled=!!s.busy||(b.classList.contains('need')&&!s.paired));
   $('pair').hidden=s.paired;$('stop').hidden=s.busy!=='sync';
   $('result').textContent=s.result;$('result').className=s.ok?'':'bad';
   $('log').textContent=s.log.slice().reverse().join('\n');
   if(s.prompt!==shown){shown=s.prompt;$('prompt').hidden=!shown;const p=shown==='passkey';
-    $('ask').textContent=p?'Vul binnen 30 seconden de code van het camerascherm in:':'Staat deze code ook op de camera? '+(s.code||'');
+    $('ask').textContent=p?t('Enter the code on the camera screen within 30 seconds:'):t('Does the camera show this code too? ')+(s.code||'');
     $('code').hidden=!p;$('code').required=p;$('no').hidden=p;$('code').value='';if(p)$('code').focus()}
 }
 document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
-  if(b.dataset.a==='forget'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Zeker weten?';setTimeout(()=>{delete b.dataset.sure;b.textContent='Vergeten'},4000);return}
+  if(b.dataset.a==='forget'&&!b.dataset.sure){b.dataset.sure=1;b.textContent=t('Are you sure?');setTimeout(()=>{delete b.dataset.sure;b.textContent=t('Forget')},4000);return}
   post('api/run/'+b.dataset.a)});
 $('stop').onclick=()=>post('api/run/stop');
 $('prompt').onsubmit=e=>{e.preventDefault();post('api/answer',{value:shown==='passkey'?$('code').value:true})};

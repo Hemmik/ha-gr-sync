@@ -15,6 +15,8 @@ from pathlib import Path
 
 import aiohttp
 
+from .i18n import tr
+
 log = logging.getLogger("gr_sync")
 FORMATS = {"jpg": {".jpg", ".jpeg"}, "dng": {".dng"}, "both": {".jpg", ".jpeg", ".dng"}}
 SAFE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
@@ -53,7 +55,7 @@ class PhotoStore:
                     break
             except (aiohttp.ClientError, TimeoutError, ValueError):
                 if attempt == 14:
-                    raise PhotoError("De camera gaf geen fotolijst") from None
+                    raise PhotoError(tr("The camera gave no photo list")) from None
                 await asyncio.sleep(2)
         return [f"{d['name']}/{f}" for d in data.get("dirs", []) for f in d.get("files", [])
                 if SAFE.fullmatch(d["name"]) and SAFE.fullmatch(f)]
@@ -63,7 +65,7 @@ class PhotoStore:
         listing = await self._list(http)
         known = self._known()
         first = known is None
-        log.info("%d bestanden op de camera", len(listing))
+        log.info("%d files on the camera", len(listing))
         if first:
             known = set(listing) if self.first_sync == "new_only" else set()
             self._save(known)
@@ -108,7 +110,7 @@ class PhotoStore:
                         raise aiohttp.ClientPayloadError("unexpected range")
                     total = int(match[2]) if resumed else r.content_length
                     if shutil.disk_usage(self.target).free < KEEP_FREE + (total or 0):
-                        raise PhotoError("Te weinig schijfruimte (minder dan 2 GB vrij)")
+                        raise PhotoError(tr("Too little disk space (less than 2 GB free)"))
                     size = have if resumed else 0
                     with part.open("ab" if resumed else "wb") as out:
                         async for chunk in r.content.iter_any():
@@ -126,11 +128,11 @@ class PhotoStore:
                 return
             stalled = 0 if size > best else stalled + 1
             best = max(best, size)
-            log.warning("%s onderbroken op %.1f van %s MB (%s)", name, size / 1e6,
+            log.warning("%s interrupted at %.1f of %s MB (%s)", name, size / 1e6,
                         f"{total / 1e6:.1f}" if total else "?", type(error).__name__)
             if stalled >= 4:
-                raise PhotoError("De wifi-verbinding met de camera viel steeds weg. "
-                                 "Leg de camera dichter bij de computer en probeer opnieuw.")
+                raise PhotoError(tr("The camera's Wi-Fi kept dropping. "
+                                    "Move the camera closer to the computer and try again."))
             await asyncio.sleep(self.retry_delay)
 
     async def _copy(self, http, name: str, progress) -> None:

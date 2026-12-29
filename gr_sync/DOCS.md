@@ -1,57 +1,58 @@
 # GR Sync
 
-Haalt nieuwe foto's van een Ricoh GR III / IIIx naar de mediamap. Er wordt nooit iets van de
-camera gewist.
+Copies new photos from a Ricoh GR III / IIIx to the media folder. Nothing is ever deleted from
+the camera. [Nederlandse handleiding](https://github.com/Hemmik/ha-gr-sync/blob/main/gr_sync/DOCS.nl.md)
 
-## Camera instellen
+Tested on a GR IIIx with a Raspberry Pi 4. The GR III should work too. The GR IV pairs in a
+different way and is not supported.
 
-Onder **E6 Wireless Connection**:
+## Camera settings
+
+Under **E6 Wireless Connection**:
 
 - Bluetooth Setting → Action Mode: **On anytime**
 - Smartphone Link → Image Transfer while Off: **On**
 
-Haal de USB-kabel uit de camera: met kabel werkt de draadloze verbinding niet.
+Unplug the USB cable: the camera's wireless functions do not work while it is connected.
 
-## Koppelen
+## Pairing
 
-1. Leg de camera bij de Home Assistant-computer.
-2. Zet Bluetooth op je telefoon tijdelijk uit, zodat die de camera niet bezet houdt.
-3. Start de koppelfunctie op de camera en kies **Koppelen** op de webpagina van de app.
-4. Vul binnen 30 seconden de zes cijfers van het camerascherm in.
+1. Put the camera near the Home Assistant computer.
+2. Switch Bluetooth on your phone off for a moment, so it does not keep the camera busy.
+3. Start pairing on the camera and choose **Pair** on the app's web page.
+4. Enter the six digits on the camera screen within 30 seconds.
 
-## Foto's ophalen
+## Copying photos
 
-Druk op **Foto's ophalen**, op de webpagina of met de knop in Home Assistant (via MQTT).
-De camera moet uit staan of in de weergavestand; in de opnamestand laat de app hem met rust.
+Press **Copy photos**, on the web page or with the button in Home Assistant (needs MQTT).
+The camera must be off or in playback mode; the app leaves it alone in capture mode.
 
-- De **eerste keer** worden alleen de bestaande foto's genoteerd, niet opgehaald. Alles wat je
-  daarna maakt, komt mee. Wil je toch alles, zet dan vóór de eerste keer `first_sync` op
-  `everything`.
-- De foto's staan in **Media → ricoh-gr**, in dezelfde mappen als op de camera.
-- Een bestaande foto wordt nooit overschreven: een andere foto met dezelfde naam krijgt `_2`.
-- Kaart geformatteerd en beginnen de nummers opnieuw? Haal dan één keer op vóórdat je de oude
-  nummers weer bereikt, anders kan een foto met een oude naam worden overgeslagen.
-- De app leent de wifi van de computer. Home Assistant moet daarom met een kabel verbonden zijn.
+- The **first time**, existing photos are only noted, not copied. Everything you take after that
+  is. To copy everything, set `first_sync` to `everything` before the first time.
+- Photos are in **Media → ricoh-gr**, in the same folders as on the camera.
+- An existing photo is never overwritten: another photo with the same name gets `_2`.
+- Formatted the card, and numbering starts again? Copy once before you reach the old numbers,
+  or a photo with an old name may be skipped.
+- The app borrows the computer's Wi-Fi, so Home Assistant must be on a network cable.
+- The media folder is not part of every Home Assistant backup. Check yours.
 
-## Automatisch ophalen
+## Automatic copying
 
-De app luistert of de camera in de buurt is; die zendt ook uit als hij uit staat. Is hij een uur
-niet gezien en komt hij daarna terug, dan haalt de app na twee minuten nieuwe foto's op. Lukt dat
-niet, bijvoorbeeld omdat je de camera nog gebruikt, dan probeert hij het om de tien minuten
-opnieuw, hooguit zes keer. Foto's die je thuis maakt komen de eerstvolgende keer mee, of als je
-op de knop drukt.
+The app listens for the camera, which broadcasts even while switched off. When it has not been
+heard for an hour and then returns, new photos are copied after two minutes. If that fails, for
+instance because you are still using the camera, the app tries again every ten minutes, up to six
+times. Photos taken at home come along the next time, or when you press the button.
 
-Een camera aan de USB-kabel of met een lege accu zendt niet uit en telt dus ook als weg.
+A camera on its USB cable or with an empty battery does not broadcast, so it counts as away.
 
-## Testen
+## Battery
 
-- **Accu uitlezen** werkt ook als de camera uit staat.
-- **Camera wekken** zet de camera in de weergavestand, met de lens ingeschoven. Zet hem
-  daarna zelf uit of wacht op de automatische uitschakeling.
+'On anytime' slowly drains the camera's battery, and every copy takes some more. The camera only
+reports rough steps: full, half or almost empty.
 
-## Problemen
+## Problems
 
-- *Camera niet gevonden, 0 andere apparaten*: Bluetooth van de computer werkt niet.
-- *Camera niet gevonden, wel andere apparaten*: te ver weg, verkeerde instelling, of de
-  camera heeft een andere naam. Pas dan `name_prefix` aan.
-- *Koppelen mislukt steeds*: verwijder de oude koppeling op de camera en probeer opnieuw.
+- *Camera not found, 0 other devices*: Bluetooth on the computer does not work.
+- *Camera not found, but other devices were*: too far away, a wrong setting, or the camera has
+  another name. In that case change `name_prefix`.
+- *Pairing keeps failing*: remove the old pairing on the camera and try again.
