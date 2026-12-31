@@ -77,7 +77,8 @@ The camera keeps a list of photos to transfer, shared by phone apps such as Imag
 each one as transferred afterwards. The photo stays on the card. It then no longer asks after a
 holiday.
 
-- Turn on **Auto Image Transfer** on the camera. Photos taken while it is off are not on the list.
+- Turn on **Auto Image Transfer** on the camera. Photos taken while it is off are not on the list;
+  to add one, choose **File Transfer** in playback.
 - A photo that this app copied no longer waits for your phone app either.
 
 **Check transfer list** on the web page shows what is on the list, without changing it.

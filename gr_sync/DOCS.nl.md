@@ -76,7 +76,8 @@ De camera houdt een lijst bij van over te zetten foto's, die telefoon-apps ook g
 `new_photos` op `camera` haalt de app alleen op wat daar nog open staat, en vinkt hij elke foto
 daarna af. De foto blijft op je kaart. Na een vakantie vraagt hij dan niets meer.
 
-- Zet **Auto Image Transfer** op de camera aan. Foto's van toen dat uit stond, staan er niet op.
+- Zet **Auto Image Transfer** op de camera aan. Foto's van toen dat uit stond, staan er niet op;
+  voeg ze toe met **File Transfer** in de weergavestand.
 - Een foto die deze app heeft opgehaald, staat ook voor je telefoon-app niet meer open.
 
 **Overdrachtslijst bekijken** op de webpagina laat zien wat erop staat, zonder iets te wijzigen.

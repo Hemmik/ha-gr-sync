@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1
+
+- With the camera's list: older photos that you choose for transfer on the camera are copied too
+
 ## 0.7.0
 
 - Experimental: use the camera's own transfer list (`new_photos: camera`), so photos that a phone

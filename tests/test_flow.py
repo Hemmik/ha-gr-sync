@@ -573,20 +573,24 @@ async def sync_tests(tmp, mode, network):
         new = {f"100RICOH/R00002{i}.JPG": b"t%d" % i for i in range(30, 34)}
         gr.files |= new | {"100RICOH/R0000230.DNG": b"raw"}
         gr.done, gr.reserved = ["100RICOH/R0000230.JPG"], ["100RICOH/R0000230.DNG", *list(new)[1:]]
-        gr.reserved.insert(0, "100RICOH/R0000124.JPG")   # still open, but copied earlier
+        gr.reserved.insert(0, "100RICOH/R0000123.JPG")   # older, skipped, now chosen by hand
         await act(lambda: api.start("inspect"))
         assert "5 open en 1 als overgezet" in api.result, api.result
         assert set(gr.other) == {"GET", "POST"} and len(gr.reserved) == 5
         store.camera_list = True
-        assert "3 nieuwe" in await act(lambda: api.automatic(True))   # does not ask
-        assert (media / "100RICOH/R0000231.JPG").exists()
+        assert "nog 1" in await act(lambda: api.automatic(True))      # does not ask
+        assert "1 nieuwe" in (await sync())["result"]
+        assert (media / "100RICOH/R0000231.JPG").exists() and (media / "100RICOH/R0000123.JPG").exists()
         assert not (media / "100RICOH/R0000230.JPG").exists()
-        assert gr.done == ["100RICOH/R0000230.JPG", *list(new)[1:]]
-        assert gr.reserved == ["100RICOH/R0000124.JPG", "100RICOH/R0000230.DNG"]
+        assert set(gr.done) == {"100RICOH/R0000123.JPG", *new}
+        assert gr.reserved == ["100RICOH/R0000230.DNG"]
         gr.files["100RICOH/R0000240.JPG"], gr.refuse_mark = b"q", True
         gr.reserved.append("100RICOH/R0000240.JPG")
         assert "1 nieuwe" in (await sync())["result"]    # refusal: photo is kept
         assert "Geen nieuwe" in (await sync())["result"]  # and not copied twice
+        gr.refuse_mark = False
+        await sync()                                     # marked at last
+        assert gr.done[-1] == "100RICOH/R0000240.JPG" and not store._unmarked()
         store.camera_list = False
 
         mode.value = bytes([0])                          # person is taking photos

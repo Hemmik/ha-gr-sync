@@ -17,7 +17,7 @@ from .mqtt import Bridge
 from .photos import FolderError, PhotoStore
 from .presence import Watcher
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 
 MEDIA = Path(os.environ.get("GR_MEDIA", "/media"))
 DATA = Path(os.environ.get("GR_DATA", "/data"))

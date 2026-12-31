@@ -43,6 +43,7 @@ class PhotoStore:
         self.work = known_file.with_name("download.part")
         self.network_file = known_file.with_name("network.json")
         self.waiting_file = known_file.with_name("waiting.json")
+        self.unmarked_file = known_file.with_name("unmarked.json")
 
     async def _transfers(self, http: aiohttp.ClientSession, status: str) -> list[str]:
         """The camera's own transfer list, which it shares with the phone apps.
@@ -67,6 +68,19 @@ class PhotoStore:
                 return found
             after = last
 
+    def _unmarked(self) -> set[str]:
+        """Copied photos that the camera did not accept as transferred."""
+        try:
+            return set(json.loads(self.unmarked_file.read_text()))
+        except (OSError, ValueError):
+            return set()
+
+    async def _open(self, http: aiohttp.ClientSession, listing: list[str]) -> list[str]:
+        """What waits on the camera's list, also older photos that the person chose there."""
+        waiting = set(await self._transfers(http, "untransferred")) & set(listing)
+        return sorted(p for p in waiting - self._unmarked()
+                      if Path(p).suffix.lower() in self.extensions)
+
     async def _mark(self, http: aiohttp.ClientSession, name: str) -> None:
         """Tell the camera that a photo was transferred. The photo itself stays."""
         try:
@@ -77,8 +91,11 @@ class PhotoStore:
                 code = (await r.json(content_type=None)).get("errCode", 200)
                 if code != 200:
                     raise ValueError(f"errCode {code}")
+            unmarked = self._unmarked() - {name}
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             log.warning("Could not mark %s as transferred: %s", name, str(err) or type(err).__name__)
+            unmarked = self._unmarked() | {name}
+        self.unmarked_file.write_text(json.dumps(sorted(unmarked)))
 
     async def inspect(self, http: aiohttp.ClientSession) -> tuple[int, int, int]:
         """Look at the camera's transfer list without changing anything."""
@@ -110,8 +127,7 @@ class PhotoStore:
             self._save(known)
         new = self._new(listing, known)
         if self.camera_list:
-            open_ = set(await self._transfers(http, "untransferred"))
-            new = [p for p in new if p in open_]
+            new = await self._open(http, listing)
         new = len(new)
         if new:
             self.waiting_file.write_text(json.dumps({"new": new, "listing": listing}))
@@ -207,9 +223,11 @@ class PhotoStore:
             self._save(known)
         new = self._new(listing, known)
         if self.camera_list:
-            open_ = set(await self._transfers(http, "untransferred"))
-            other = [p for p in new if p not in open_]
-            new = [p for p in new if p in open_]
+            for name in sorted(self._unmarked()):
+                await self._mark(http, name)  # try again
+            waiting = await self._open(http, listing)
+            other = set(new) - set(waiting) - self._unmarked()
+            new = waiting
             if other:
                 log.info("Skipped %d not on the camera's transfer list: already transferred, "
                          "or taken with Auto Image Transfer off", len(other))
