@@ -58,6 +58,18 @@ times. Photos taken at home come along the next time, or when you press the butt
 
 A camera on its USB cable or with an empty battery does not broadcast, so it counts as away.
 
+## After a holiday
+
+Did you copy photos with another app while travelling? The app cannot know that. So when the
+camera has been away for two days or more (`ask_after_days`), it only counts the new photos and
+waits. The sensor **Waiting photos** shows how many. Then choose:
+
+- **Copy photos**: copies them as usual.
+- **Skip**: marks them as copied without copying. Photos taken later are copied again.
+
+**Skip** also works at any other time; it then wakes the camera to see what is on it. An
+automation on the sensor can send the question to your phone.
+
 ## Battery
 
 'On anytime' slowly drains the camera's battery, and every copy takes some more. The camera only

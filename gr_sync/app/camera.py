@@ -189,10 +189,8 @@ class Camera:
             log.info("Bluetooth dropped after waking (%s); going on with Wi-Fi", err)
         return ready[0], ready[1]
 
-    async def sync(self) -> str:
-        if self.store is None:
-            raise CameraError("No photo folder set")
-        await self.store.check()  # before waking the camera for nothing
+    async def _connected(self, work):
+        """Wake the camera, join its Wi-Fi, run work(http) and switch it off again."""
         self.on_update(status=tr("Waking the camera"))
         ssid, password = await self._start_wifi()
         self.on_update(status=tr("Connecting to the camera"))
@@ -202,15 +200,36 @@ class Camera:
             ) as http:
                 try:
                     async with asyncio.timeout(3600):
-                        copied, left, first = await self.store.sync(http, self._progress)
+                        return await work(http)
                 finally:
                     await asyncio.shield(self._finish(http))
-        self.on_update(photos=copied, last_sync=datetime.now().astimezone().isoformat())
+
+    async def sync(self) -> str:
+        if self.store is None:
+            raise CameraError("No photo folder set")
+        await self.store.check()  # before waking the camera for nothing
+        copied, left, first = await self._connected(
+            lambda http: self.store.sync(http, self._progress))
+        self.on_update(photos=copied, waiting=0, last_sync=datetime.now().astimezone().isoformat())
         if first and self.store.first_sync == "new_only":
             return tr("Done: existing photos skipped. From now on, new photos are copied.")
         text = (tr("%d new photos copied", copied) if copied > 1
                 else tr("1 new photo copied") if copied else tr("No new photos"))
         return text + (tr(", %d left for next time", left) if left else "")
+
+    async def count(self) -> str:
+        """After a long absence: count, and let the person choose what to do."""
+        new = await self._connected(self.store.count)
+        self.on_update(waiting=new)
+        return tr("%d new on the camera: copy or skip?", new) if new else tr("No new photos")
+
+    async def skip(self) -> str:
+        if self.store.waiting():
+            skipped = await self.store.skip()
+        else:
+            skipped = await self._connected(self.store.skip)
+        self.on_update(waiting=0)
+        return tr("Skipped: %d. From now on, new photos are copied.", skipped)
 
     def _progress(self, done: int, total: int, part: float) -> None:
         text = tr("Photo %d of %d (%d%%)", done + 1, total, int(part * 10) * 10)

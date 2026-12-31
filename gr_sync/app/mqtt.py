@@ -30,6 +30,10 @@ def discovery(version: str) -> dict:
             "sync": {"p": "button", "unique_id": "gr_sync_sync", "name": tr("Copy photos"),
                      "icon": "mdi:camera-wireless", "command_topic": f"{BASE}/command",
                      "payload_press": "sync"},
+            "skip": {"p": "button", "unique_id": "gr_sync_skip", "name": tr("Skip"),
+                     "icon": "mdi:skip-next", "command_topic": f"{BASE}/command",
+                     "payload_press": "skip"},
+            "waiting": sensor("waiting", tr("Waiting photos"), "mdi:image-multiple"),
             "status": sensor("status", tr("Status"), "mdi:camera"),
             "last_sync": sensor("last_sync", tr("Last sync"), "mdi:clock-check",
                                 device_class="timestamp"),
@@ -56,8 +60,8 @@ async def broker() -> dict | None:
 
 
 class Bridge:
-    def __init__(self, version: str, on_sync) -> None:
-        self.version, self.on_sync = version, on_sync
+    def __init__(self, version: str, on_command) -> None:
+        self.version, self.on_command = version, on_command
         self.state: dict = {}
         self.changed = asyncio.Event()
 
@@ -94,8 +98,8 @@ class Bridge:
             sender = asyncio.create_task(self._send(client))
             try:
                 async for message in client.messages:
-                    if message.payload == b"sync" and not message.retain:
-                        self.on_sync()
+                    if message.payload in (b"sync", b"skip") and not message.retain:
+                        self.on_command(message.payload.decode())
             finally:
                 sender.cancel()
                 try:

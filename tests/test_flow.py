@@ -355,6 +355,20 @@ def presence_tests():
     p = Presence(3600, {"away": True, "pending": False}, t)   # restarted while away
     run.ok = True
     assert len(run(3600, camera=True)) == 1
+    wall = [1e9]                                              # long and short absences
+    for days, ask in ((1, False), (3, True)):
+        p = Presence(3600, {}, t, 2 * 86400, lambda: wall[0])
+        for _ in range(40):
+            t += 100; wall[0] += 100
+            p.heard(False, t)
+            assert not p.tick(t)
+        assert p.away
+        wall[0] += days * 86400
+        p = Presence(3600, p.state, t, 2 * 86400, lambda: wall[0])  # restart in between
+        p.heard(True, t)
+        assert p.ask is ask and p.tick(t + SETTLE)
+        p.synced(True, t + SETTLE)
+        assert not p.ask
     print("presence OK")
 
 
@@ -371,6 +385,7 @@ async def watcher_test(tmp, mode, network):
         return "ok"
 
     camera.sync = sync
+    camera.store = None
     camera.state["presence"] = {"away": True, "pending": False}
     presence.SETTLE = 0
     app = build_app(camera, 60)
@@ -507,6 +522,33 @@ async def sync_tests(tmp, mode, network):
         assert "1 nieuwe" in (await sync())["result"]
         assert not store.work.exists() and not list(media.rglob(".*"))
 
+        # Back from a holiday: count, then choose.
+        api = web.server.app["api"]
+        async def act(start):
+            mode.value, network.value = bytes([2]), bytes([0])
+            start()
+            while api.busy:
+                await asyncio.sleep(0.05)
+            print(api.result)
+            return api.result
+        gr.files |= {f"100RICOH/R00001{i}.JPG": b"h%d" % i for i in (20, 21)}
+        before = have()
+        assert "2 nieuw" in await act(lambda: api.automatic(True)) and have() == before
+        assert json.loads(seen["gr_sync/state"])["waiting"] == 2
+        assert "2 nieuw" in await act(lambda: api.automatic(False))   # still a question
+        assert "2 foto" in api.bridge.state["status"] and store.waiting() == 2
+        gr.files["100RICOH/R0000122.JPG"], finished = b"later", gr.finished
+        assert "Overgeslagen: 2" in await act(lambda: api.start("skip"))
+        assert gr.finished == finished and store.waiting() == 0        # camera not needed
+        assert "1 nieuwe" in await act(lambda: api.automatic(False))   # only the later one
+        gr.files["100RICOH/R0000123.JPG"] = b"by hand"
+        assert "Overgeslagen: 1" in await act(lambda: api.start("skip"))
+        assert gr.finished == finished + 2 and "Geen nieuwe" in (await sync())["result"]
+        gr.files["100RICOH/R0000124.JPG"] = b"copy"
+        await act(lambda: api.automatic(True))
+        assert "1 nieuwe" in (await sync())["result"] and store.waiting() == 0
+        assert "Geen nieuwe" in await act(lambda: api.automatic(True))
+
         mode.value = bytes([0])                          # person is taking photos
         await web.post("/api/run/sync")
         await asyncio.sleep(1.5)
@@ -516,7 +558,7 @@ async def sync_tests(tmp, mode, network):
         state = json.loads(seen["gr_sync/state"])
         assert state["photos"] == 1 and state["battery"] == "Vol" and "T" in state["last_sync"], state
         assert state["status"].startswith("Mislukt")
-        assert len(json.loads(seen["homeassistant/device/gr_sync/config"])["cmps"]) == 6
+        assert len(json.loads(seen["homeassistant/device/gr_sync/config"])["cmps"]) == 8
         assert seen["gr_sync/online"] == "online"
         await web.close()
         await asyncio.sleep(0.5)

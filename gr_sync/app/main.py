@@ -17,7 +17,7 @@ from .mqtt import Bridge
 from .photos import FolderError, PhotoStore
 from .presence import Watcher
 
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 
 MEDIA = Path(os.environ.get("GR_MEDIA", "/media"))
 DATA = Path(os.environ.get("GR_DATA", "/data"))
@@ -43,14 +43,14 @@ async def only_ingress(request, handler):
 
 
 class Api:
-    def __init__(self, camera: Camera, away_minutes: int | None = None) -> None:
+    def __init__(self, camera: Camera, away_minutes: int | None = None, ask_days: int = 0) -> None:
         self.camera = camera
         self.busy: str | None = None
         self.result = ""
         self.ok = True
         self.task: asyncio.Task | None = None
         self.folder: dict | None = None
-        self.bridge = Bridge(VERSION, lambda: self.start("sync"))
+        self.bridge = Bridge(VERSION, self.start)
         self.bridge.state = {"status": tr("Ready"), "last_sync": None, "photos": None,
                              "battery": None, **camera.state.get("ha", {})}
         # Up to 0.3.0 the battery was stored in Dutch.
@@ -58,14 +58,16 @@ class Api:
         self.bridge.state["battery"] = old.get(self.bridge.state["battery"], self.bridge.state["battery"])
         camera.on_update = self.update
         self.watcher = Watcher(
-            camera, away_minutes, lambda: self.start("sync"),
+            camera, away_minutes, self.automatic,
             lambda away: self.bridge.update(home="OFF" if away else "ON"),
+            ask_days,
         ) if away_minutes else None
         self.bridge.state["home"] = None
+        self.bridge.state["waiting"] = camera.store.waiting() if camera.store else 0
 
     def update(self, **values) -> None:
         self.bridge.update(**values)
-        keep = {k: v for k, v in self.bridge.state.items() if k not in ("status", "home")}
+        keep = {k: v for k, v in self.bridge.state.items() if k not in ("status", "home", "waiting")}
         if keep != self.camera.state.get("ha", {}):
             self.camera._save(ha=keep)
 
@@ -78,8 +80,12 @@ class Api:
             "name": self.camera.state.get("name"),
             "busy": self.busy, "progress": self.bridge.state["status"], "result": self.result, "ok": self.ok,
             "prompt": self.camera.prompt.kind, "code": self.camera.prompt.code,
-            "log": list(lines), "folder": self.folder,
+            "log": list(lines), "waiting": self.bridge.state["waiting"], "folder": self.folder,
         })
+
+    def automatic(self, ask: bool) -> None:
+        """An unanswered question stays a question, also after a shorter trip."""
+        self.start("count" if ask or self.bridge.state["waiting"] else "sync")
 
     def start(self, action: str) -> bool:
         if self.busy:
@@ -93,10 +99,10 @@ class Api:
     async def run(self, request):
         action = request.match_info["action"]
         if action == "stop":
-            if self.busy == "sync":
+            if self.busy in ("sync", "count", "skip"):
                 self.task.cancel()
             return web.json_response({"stopping": self.busy})
-        if action not in ("pair", "status", "wake", "forget", "sync"):
+        if action not in ("pair", "status", "wake", "forget", "sync", "skip"):
             raise web.HTTPNotFound()
         if not self.start(action):
             raise web.HTTPConflict(text="busy")
@@ -120,11 +126,13 @@ class Api:
             log.error("Failed: %s: %s", getattr(err, "type", type(err).__name__), self.result)
         finally:
             if self.watcher:
-                if action == "sync":
+                if action in ("sync", "count"):
                     self.watcher.presence.synced(self.ok, time.monotonic(), camera_used)
                 self.watcher.resume()
             self.busy = None
-            self.bridge.update(status=tr("Ready") if self.ok else tr("Failed: %s", self.result)[:250])
+            waiting = self.bridge.state["waiting"]
+            ready = tr("Copy or skip %d photos?", waiting) if waiting else tr("Ready")
+            self.bridge.update(status=ready if self.ok else tr("Failed: %s", self.result)[:250])
 
     async def look_at_folder(self) -> None:
         """Show on the page and in the log where photos go."""
@@ -170,8 +178,9 @@ class Api:
         return web.json_response({"ok": True})
 
 
-def build_app(camera: Camera, away_minutes: int | None = None) -> web.Application:
-    api = Api(camera, away_minutes)
+def build_app(camera: Camera, away_minutes: int | None = None,
+              ask_days: int = 0) -> web.Application:
+    api = Api(camera, away_minutes, ask_days)
     app = web.Application(middlewares=[only_ingress])
     app.add_routes([
         web.get("/", api.page), web.get("/api/state", api.state),
@@ -202,7 +211,7 @@ def main() -> None:
                        options.get("first_sync", "new_only"), options.get("max_photos", 200))
     camera = Camera(DATA / "camera.json", options.get("name_prefix") or "GR_", store)
     away = options.get("away_minutes", 60) if options.get("auto_sync", True) else None
-    web.run_app(build_app(camera, away), port=PORT, access_log=None, print=None)
+    web.run_app(build_app(camera, away, options.get("ask_after_days", 2)), port=PORT, access_log=None, print=None)
 
 
 if __name__ == "__main__":

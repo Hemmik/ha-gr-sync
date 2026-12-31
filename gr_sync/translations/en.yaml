@@ -20,6 +20,9 @@ configuration:
   away_minutes:
     name: Away after (minutes)
     description: How long the camera must be unseen to count as away.
+  ask_after_days:
+    name: Ask first after (days)
+    description: After such a long absence the app only counts, and you choose between copying and skipping. 0 never asks.
   name_prefix:
     name: Camera name prefix
     description: Change only if the camera is not found.

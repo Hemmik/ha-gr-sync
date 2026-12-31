@@ -58,6 +58,18 @@ op de knop drukt.
 
 Een camera aan de USB-kabel of met een lege accu zendt niet uit en telt dus ook als weg.
 
+## Na een vakantie
+
+Heb je onderweg foto's met een andere app opgehaald? Dat kan de app niet weten. Is de camera twee
+dagen of langer weg geweest (`ask_after_days`), dan telt hij daarom alleen de nieuwe foto's en
+wacht hij. De sensor **Wachtende foto's** laat zien hoeveel het er zijn. Kies dan:
+
+- **Foto's ophalen**: haalt ze gewoon op.
+- **Overslaan**: noteert ze als opgehaald, zonder te kopiëren. Latere foto's komen weer mee.
+
+**Overslaan** werkt ook op elk ander moment; de camera wordt dan even gewekt. Met een
+automatisering op de sensor krijg je de vraag op je telefoon.
+
 ## Testen
 
 - **Accu uitlezen** werkt ook als de camera uit staat.

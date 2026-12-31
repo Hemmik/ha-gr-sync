@@ -24,8 +24,11 @@ RESTART_SCAN = 900
 class Presence:
     """The decisions, without any Bluetooth."""
 
-    def __init__(self, away_after: float, state: dict, now: float) -> None:
-        self.away_after = away_after
+    def __init__(self, away_after: float, state: dict, now: float,
+                 ask_after: float = 0, clock=time.time) -> None:
+        self.away_after, self.ask_after, self.clock = away_after, ask_after, clock
+        self.away_since = state.get("away_since")  # wall clock: survives a restart
+        self.ask = bool(state.get("ask"))
         self.away = bool(state.get("away"))
         self.last_seen = self.last_any = now
         self.due = now + SETTLE if state.get("pending") else None
@@ -33,7 +36,8 @@ class Presence:
 
     @property
     def state(self) -> dict:
-        return {"away": self.away, "pending": self.due is not None}
+        return {"away": self.away, "pending": self.due is not None,
+                "away_since": self.away_since, "ask": self.ask}
 
     def heard(self, is_camera: bool, now: float) -> None:
         # After a deaf spell the silence before it proves nothing.
@@ -45,20 +49,27 @@ class Presence:
         self.last_seen = now
         if self.away:
             self.away, self.due, self.tries = False, now + SETTLE, 0
-            log.info("The camera is back; copying new photos in %d minutes", SETTLE // 60)
+            gone = self.clock() - (self.away_since or self.clock())
+            self.ask = self.ask or bool(self.ask_after and gone >= self.ask_after)
+            if self.ask:
+                log.info("The camera is back after a long time; counting new photos in %d minutes",
+                         SETTLE // 60)
+            else:
+                log.info("The camera is back; copying new photos in %d minutes", SETTLE // 60)
 
     def tick(self, now: float) -> bool:
         """Return True when a sync should start now."""
         if (not self.away and now - self.last_seen > self.away_after
                 and now - self.last_any < DEAF_AFTER):
             self.away, self.due = True, None
+            self.away_since = self.clock() - (now - self.last_seen)
             log.info("Camera not seen for %d minutes", self.away_after // 60)
         return self.due is not None and now >= self.due
 
     def synced(self, ok: bool, now: float, camera_used: bool = True) -> None:
         """Any sync counts, also one started by hand."""
         if ok:
-            self.away, self.due, self.last_seen = False, None, now
+            self.away, self.due, self.last_seen, self.ask = False, None, now, False
         elif self.due is not None and not camera_used:
             self.due = now + RETRY  # the folder was unavailable: costs nothing, keep trying
         elif self.due is not None:
@@ -73,10 +84,11 @@ class Presence:
 class Watcher:
     """Feeds Presence from a scanner that makes way for camera commands."""
 
-    def __init__(self, camera, away_minutes: int, start_sync, on_change) -> None:
+    def __init__(self, camera, away_minutes: int, start_sync, on_change,
+                 ask_days: int = 0) -> None:
         self.camera, self.start_sync, self.on_change = camera, start_sync, on_change
         self.presence = Presence(away_minutes * 60, camera.state.get("presence", {}),
-                                 time.monotonic())
+                                 time.monotonic(), ask_days * 86400)
         self.scanner: BleakScanner | None = None
         self.scan_started = 0.0
         self.paused = False
@@ -125,7 +137,7 @@ class Watcher:
                         warned = True
                     await asyncio.sleep(30)
                 if not self.paused and self.presence.tick(time.monotonic()):
-                    self.start_sync()
+                    self.start_sync(self.presence.ask)
                 if self.presence.state != shown:
                     shown = self.presence.state
                     self.camera._save(presence=shown)

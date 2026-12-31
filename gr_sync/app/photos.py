@@ -40,6 +40,44 @@ class PhotoStore:
         self.retry_delay = 2.0
         self.work = known_file.with_name("download.part")
         self.network_file = known_file.with_name("network.json")
+        self.waiting_file = known_file.with_name("waiting.json")
+
+    def waiting(self) -> int:
+        """Photos that wait for the person to choose between copying and skipping."""
+        try:
+            return int(json.loads(self.waiting_file.read_text())["new"])
+        except (OSError, ValueError, KeyError):
+            return 0
+
+    def _new(self, listing: list[str], known: set[str]) -> list[str]:
+        return sorted(p for p in listing
+                      if p not in known and Path(p).suffix.lower() in self.extensions)
+
+    async def count(self, http: aiohttp.ClientSession) -> int:
+        """Count new photos and remember the list, so that skipping needs no camera."""
+        listing = await self._list(http)
+        known = self._known()
+        if known is None:
+            known = set(listing) if self.first_sync == "new_only" else set()
+            self._save(known)
+        new = len(self._new(listing, known))
+        if new:
+            self.waiting_file.write_text(json.dumps({"new": new, "listing": listing}))
+        else:
+            self.waiting_file.unlink(missing_ok=True)
+        return new
+
+    async def skip(self, http: aiohttp.ClientSession | None = None) -> int:
+        """Mark everything as already copied: the counted list, or what is there now."""
+        if http:
+            listing = await self._list(http)
+        else:
+            listing = json.loads(self.waiting_file.read_text())["listing"]
+        known = self._known() or set()
+        skipped = len(self._new(listing, known))
+        self._save(known | set(listing))
+        self.waiting_file.unlink(missing_ok=True)
+        return skipped
 
     def _mount(self) -> Path | None:
         """The network drive that holds the photo folder, as mounted by Home Assistant."""
@@ -115,8 +153,7 @@ class PhotoStore:
         if first:
             known = set(listing) if self.first_sync == "new_only" else set()
             self._save(known)
-        new = sorted(p for p in listing
-                     if p not in known and Path(p).suffix.lower() in self.extensions)
+        new = self._new(listing, known)
         todo = new[: self.max_photos]
         for done, name in enumerate(todo):
             progress(done, len(todo), 0)
@@ -129,6 +166,7 @@ class PhotoStore:
         # just be a card the camera could not read.
         if listing:
             self._save(set(listing) - left)
+        self.waiting_file.unlink(missing_ok=True)
         return len(todo), len(left), first
 
     async def _download(self, http, name: str, part: Path, progress) -> None:

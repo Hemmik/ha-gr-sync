@@ -26,6 +26,9 @@ NL = {
     "The camera is awake": "Camera is wakker",
     "The camera accepted the wake command but stayed in standby": "Wekopdracht geaccepteerd, maar de camera bleef in slaapstand",
     "The camera is on in capture mode. Switch it off and try again.": "De camera staat aan in de opnamestand. Zet hem uit en probeer opnieuw.",
+    "%d new on the camera: copy or skip?": "%d nieuw op de camera: ophalen of overslaan?",
+    "Skipped: %d. From now on, new photos are copied.": "Overgeslagen: %d. Vanaf nu haal ik nieuwe foto's op.",
+    "Copy or skip %d photos?": "%d foto's: ophalen of overslaan?",
     "Waking the camera": "Camera wekken",
     "Connecting to the camera": "Verbinden met camera",
     "Done: existing photos skipped. From now on, new photos are copied.": "Klaar: bestaande foto's overgeslagen. Vanaf nu haal ik nieuwe foto's op.",
@@ -51,11 +54,15 @@ NL = {
     # entities
     "Copy photos": "Foto's ophalen",
     "Status": "Status",
+    "Skip": "Overslaan",
+    "Waiting photos": "Wachtende foto's",
     "Last sync": "Laatste sync",
     "New photos last sync": "Nieuwe foto's laatste sync",
     "Home": "Thuis",
     "Battery": "Accu",
     # log
+    "The camera is back after a long time; counting new photos in %d minutes":
+        "Camera is terug na lange tijd; over %d minuten tel ik de nieuwe foto's",
     "No photo list yet (%s)": "Nog geen fotolijst (%s)",
     "Photos go to the network drive: %s": "Foto's gaan naar de netwerkschijf: %s",
     "Photos go to the media folder: %s": "Foto's gaan naar de mediamap: %s",

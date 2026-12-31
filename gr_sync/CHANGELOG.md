@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- After an absence of two days (adjustable) the app counts new photos and waits for you to choose
+  between copying and skipping, in case you already copied them with another app
+- New button to skip, and a sensor with the number of waiting photos
+
 ## 0.5.1
 
 - Gives up within a minute or so when the camera does not answer, instead of keeping it on for minutes

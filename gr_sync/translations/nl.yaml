@@ -20,6 +20,9 @@ configuration:
   away_minutes:
     name: Weg na (minuten)
     description: Zo lang moet de camera niet gezien zijn om als weg te tellen.
+  ask_after_days:
+    name: Eerst vragen na (dagen)
+    description: Is de camera zo lang weg geweest, dan telt de app alleen en kies jij tussen ophalen en overslaan. 0 is nooit vragen.
   name_prefix:
     name: Begin van de cameranaam
     description: Alleen aanpassen als de camera niet gevonden wordt.

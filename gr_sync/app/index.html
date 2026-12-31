@@ -21,6 +21,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;border-top:1px s
 <div>
 <button id="pair" class="main" data-a="pair">Pair</button>
 <button data-a="sync" class="main need">Copy photos</button>
+<button data-a="skip" class="need">Skip</button>
 <button id="stop" hidden>Stop</button>
 <button data-a="status" class="need">Read battery</button>
 <button data-a="wake" class="need">Wake camera</button>
@@ -36,7 +37,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem;border-top:1px s
 <p id="result" role="status"></p>
 <pre id="log"></pre>
 <script>
-const NL={'Photos go to the network drive ':"Foto's gaan naar de netwerkschijf ",'Photos go to the media folder ':"Foto's gaan naar de mediamap ",'Photo folder ':'Fotomap ','Loading...':'Laden...','Pair':'Koppelen','Copy photos':"Foto's ophalen",'Stop':'Stoppen','Read battery':'Accu uitlezen','Wake camera':'Camera wekken','Forget':'Vergeten','Confirm':'Bevestigen','No match':'Klopt niet','Six-digit code':'Code van zes cijfers','No connection to the app':'Geen verbinding met de app','Busy':'Bezig','Paired with ':'Gekoppeld met ','Not paired yet':'Nog niet gekoppeld','Are you sure?':'Zeker weten?','Enter the code on the camera screen within 30 seconds:':'Vul binnen 30 seconden de code van het camerascherm in:','Does the camera show this code too? ':'Staat deze code ook op de camera? '};
+const NL={'Skip':'Overslaan','Photos go to the network drive ':"Foto's gaan naar de netwerkschijf ",'Photos go to the media folder ':"Foto's gaan naar de mediamap ",'Photo folder ':'Fotomap ','Loading...':'Laden...','Pair':'Koppelen','Copy photos':"Foto's ophalen",'Stop':'Stoppen','Read battery':'Accu uitlezen','Wake camera':'Camera wekken','Forget':'Vergeten','Confirm':'Bevestigen','No match':'Klopt niet','Six-digit code':'Code van zes cijfers','No connection to the app':'Geen verbinding met de app','Busy':'Bezig','Paired with ':'Gekoppeld met ','Not paired yet':'Nog niet gekoppeld','Are you sure?':'Zeker weten?','Enter the code on the camera screen within 30 seconds:':'Vul binnen 30 seconden de code van het camerascherm in:','Does the camera show this code too? ':'Staat deze code ook op de camera? '};
 const nl=(navigator.language||'').toLowerCase().startsWith('nl'),t=x=>nl&&NL[x]||x;
 document.documentElement.lang=nl?'nl':'en';
 document.querySelectorAll('button,#status').forEach(e=>e.textContent=t(e.textContent));
@@ -45,9 +46,9 @@ const $=i=>document.getElementById(i);let shown=null;
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})}).then(tick);
 async function tick(){
   let s;try{const r=await fetch('api/state');if(!r.ok)throw 0;s=await r.json()}catch{$('status').textContent=t('No connection to the app');return}
-  $('status').textContent=s.busy?(s.busy==='sync'?s.progress:t('Busy'))+'...':s.paired?t('Paired with ')+(s.name||'camera'):t('Not paired yet');
+  $('status').textContent=s.busy?(['sync','count','skip'].includes(s.busy)?s.progress:t('Busy'))+'...':s.paired?t('Paired with ')+(s.name||'camera'):t('Not paired yet');
   document.querySelectorAll('[data-a]').forEach(b=>b.disabled=!!s.busy||(b.classList.contains('need')&&!s.paired));
-  $('pair').hidden=s.paired;$('stop').hidden=s.busy!=='sync';
+  $('pair').hidden=s.paired;$('stop').hidden=!['sync','count','skip'].includes(s.busy);
   $('result').textContent=s.result;$('result').className=s.ok?'':'bad';
   const f=s.folder;$('folder').textContent=f?(f.error?t('Photo folder ')+f.name+': '+f.error:t(f.network?'Photos go to the network drive ':'Photos go to the media folder ')+f.name):'';$('folder').className=f&&f.error?'bad':'';
   $('log').textContent=s.log.slice().reverse().join('\n');
@@ -56,7 +57,7 @@ async function tick(){
     $('code').hidden=!p;$('code').required=p;$('no').hidden=p;$('code').value='';if(p)$('code').focus()}
 }
 document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
-  if(b.dataset.a==='forget'&&!b.dataset.sure){b.dataset.sure=1;b.textContent=t('Are you sure?');setTimeout(()=>{delete b.dataset.sure;b.textContent=t('Forget')},4000);return}
+  if(['forget','skip'].includes(b.dataset.a)&&!b.dataset.sure){b.dataset.sure=1;b.textContent=t('Are you sure?');setTimeout(()=>{delete b.dataset.sure;b.textContent=t(b.dataset.a==='skip'?'Skip':'Forget')},4000);return}
   post('api/run/'+b.dataset.a)});
 $('stop').onclick=()=>post('api/run/stop');
 $('prompt').onsubmit=e=>{e.preventDefault();post('api/answer',{value:shown==='passkey'?$('code').value:true})};
