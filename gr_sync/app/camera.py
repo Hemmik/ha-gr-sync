@@ -229,7 +229,7 @@ class Camera:
                   total, waiting, done)
 
     async def skip(self) -> str:
-        if self.store.waiting():
+        if self.store.waiting() and not self.store.camera_list:
             skipped = await self.store.skip()
         else:
             skipped = await self._connected(self.store.skip)

@@ -1,5 +1,5 @@
 name: GR Sync
-version: "0.7.1"
+version: "0.7.2"
 slug: gr_sync
 description: Wakes a Ricoh GR III / IIIx over Bluetooth and copies new photos to the media folder
 url: https://github.com/Hemmik/ha-gr-sync

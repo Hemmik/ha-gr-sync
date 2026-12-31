@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+
+- With the camera's list: Skip marks the waiting photos as transferred on the camera
+
 ## 0.7.1
 
 - With the camera's list: older photos that you choose for transfer on the camera are copied too

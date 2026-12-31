@@ -591,6 +591,11 @@ async def sync_tests(tmp, mode, network):
         gr.refuse_mark = False
         await sync()                                     # marked at last
         assert gr.done[-1] == "100RICOH/R0000240.JPG" and not store._unmarked()
+        gr.files["100RICOH/R0000250.JPG"] = b"skip me"
+        gr.reserved.append("100RICOH/R0000250.JPG")
+        assert "Overgeslagen: 1" in await act(lambda: api.start("skip"))
+        assert gr.done[-1] == "100RICOH/R0000250.JPG" and "Geen nieuwe" in (await sync())["result"]
+        assert gr.reserved == ["100RICOH/R0000230.DNG"]  # another format stays
         store.camera_list = False
 
         mode.value = bytes([0])                          # person is taking photos

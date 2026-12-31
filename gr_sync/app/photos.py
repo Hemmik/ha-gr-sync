@@ -142,7 +142,13 @@ class PhotoStore:
         else:
             listing = json.loads(self.waiting_file.read_text())["listing"]
         known = self._known() or set()
-        skipped = len(self._new(listing, known))
+        if self.camera_list and http:
+            waiting = await self._open(http, listing)
+            for name in waiting:
+                await self._mark(http, name)
+            skipped = len(waiting)
+        else:
+            skipped = len(self._new(listing, known))
         self._save(known | set(listing))
         self.waiting_file.unlink(missing_ok=True)
         return skipped
