@@ -17,7 +17,7 @@ from .mqtt import Bridge
 from .photos import FolderError, PhotoStore
 from .presence import Watcher
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 
 MEDIA = Path(os.environ.get("GR_MEDIA", "/media"))
 DATA = Path(os.environ.get("GR_DATA", "/data"))
@@ -85,6 +85,8 @@ class Api:
 
     def automatic(self, ask: bool) -> None:
         """An unanswered question stays a question, also after a shorter trip."""
+        if self.camera.store and self.camera.store.camera_list:
+            ask = False  # the camera itself knows what a phone already took
         self.start("count" if ask or self.bridge.state["waiting"] else "sync")
 
     def start(self, action: str) -> bool:
@@ -99,10 +101,10 @@ class Api:
     async def run(self, request):
         action = request.match_info["action"]
         if action == "stop":
-            if self.busy in ("sync", "count", "skip"):
+            if self.busy in ("sync", "count", "skip", "inspect"):
                 self.task.cancel()
             return web.json_response({"stopping": self.busy})
-        if action not in ("pair", "status", "wake", "forget", "sync", "skip"):
+        if action not in ("pair", "status", "wake", "forget", "sync", "skip", "inspect"):
             raise web.HTTPNotFound()
         if not self.start(action):
             raise web.HTTPConflict(text="busy")
@@ -208,7 +210,8 @@ def main() -> None:
     if folder.is_absolute() or ".." in folder.parts or not folder.parts:
         folder = PurePosixPath("ricoh-gr")
     store = PhotoStore(MEDIA / folder, DATA / "known.json", options.get("formats", "jpg"),
-                       options.get("first_sync", "new_only"), options.get("max_photos", 200))
+                       options.get("first_sync", "new_only"), options.get("max_photos", 200),
+                       options.get("new_photos") == "camera")
     camera = Camera(DATA / "camera.json", options.get("name_prefix") or "GR_", store)
     away = options.get("away_minutes", 60) if options.get("auto_sync", True) else None
     web.run_app(build_app(camera, away, options.get("ask_after_days", 2)), port=PORT, access_log=None, print=None)

@@ -29,6 +29,9 @@ NL = {
     "%d new on the camera: copy or skip?": "%d nieuw op de camera: ophalen of overslaan?",
     "Skipped: %d. From now on, new photos are copied.": "Overgeslagen: %d. Vanaf nu haal ik nieuwe foto's op.",
     "Copy or skip %d photos?": "%d foto's: ophalen of overslaan?",
+    "The camera refused its transfer list (%s)": "De camera weigerde de overdrachtslijst (%s)",
+    "%d files on the camera; on its transfer list %d waiting and %d transferred":
+        "%d bestanden op de camera; op de overdrachtslijst staan er %d open en %d als overgezet",
     "Waking the camera": "Camera wekken",
     "Connecting to the camera": "Verbinden met camera",
     "Done: existing photos skipped. From now on, new photos are copied.": "Klaar: bestaande foto's overgeslagen. Vanaf nu haal ik nieuwe foto's op.",
@@ -61,6 +64,10 @@ NL = {
     "Home": "Thuis",
     "Battery": "Accu",
     # log
+    "Could not mark %s as transferred: %s": "Kon %s niet als overgezet markeren: %s",
+    "Camera list, %s: %d %s": "Cameralijst, %s: %d %s",
+    "Skipped %d not on the camera's transfer list: already transferred, or taken with Auto Image Transfer off":
+        "%d overgeslagen die niet op de overdrachtslijst staan: al overgezet, of gemaakt met Auto Image Transfer uit",
     "The camera is back after a long time; counting new photos in %d minutes":
         "Camera is terug na lange tijd; over %d minuten tel ik de nieuwe foto's",
     "No photo list yet (%s)": "Nog geen fotolijst (%s)",

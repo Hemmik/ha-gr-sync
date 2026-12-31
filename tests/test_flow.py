@@ -244,6 +244,7 @@ class FakeNM:
 class FakeGR:
     def __init__(self):
         self.files, self.finished, self.slow, self.other = {}, 0, False, []
+        self.reserved, self.done, self.refuse_mark = [], [], False
         self.drop, self.ranges, self.requests = 0, True, 0  # drop: bytes sent before cutting the line
 
     async def photos(self, _):
@@ -273,6 +274,21 @@ class FakeGR:
         await r.write(body[start:])
         return r
 
+    async def transfers(self, request):
+        q = request.query
+        names = self.reserved if q["status"] == "untransferred" else self.done
+        rows = [{"index": i, "filepath": n, "size": "full"} for i, n in enumerate(names, 1)]
+        rows = [r for r in rows if r["index"] > int(q["after"])][:2]  # small pages
+        return aioweb.json_response({"errCode": 200, "transfers": rows})
+
+    async def mark(self, request):
+        assert (await request.text()) == "status=transferred"
+        if self.refuse_mark:
+            return aioweb.json_response({"errCode": 500})
+        self.reserved.remove(request.match_info["f"])
+        self.done.append(request.match_info["f"])
+        return aioweb.json_response({"errCode": 200})
+
     async def finish(self, _):
         self.finished += 1
         return aioweb.json_response({})
@@ -283,7 +299,9 @@ class FakeGR:
             self.other.append(request.method)
             return await handler(request)
         app = aioweb.Application(middlewares=[record])
-        app.add_routes([aioweb.get("/v1/photos", self.photos),
+        app.add_routes([aioweb.get("/v1/transfers", self.transfers),
+                        aioweb.put("/v1/photos/{f:.+}/transfer", self.mark),
+                        aioweb.get("/v1/photos", self.photos),
                         aioweb.get("/v1/photos/{f:.+}", self.photo),
                         aioweb.post("/v1/device/finish", self.finish)])
         return app
@@ -549,14 +567,35 @@ async def sync_tests(tmp, mode, network):
         assert "1 nieuwe" in (await sync())["result"] and store.waiting() == 0
         assert "Geen nieuwe" in await act(lambda: api.automatic(True))
 
+        assert set(gr.other) == {"GET", "POST"}          # own way of working: only reads
+
+        # The camera's transfer list. Three new: one taken by a phone, one unlisted DNG.
+        new = {f"100RICOH/R00002{i}.JPG": b"t%d" % i for i in range(30, 34)}
+        gr.files |= new | {"100RICOH/R0000230.DNG": b"raw"}
+        gr.done, gr.reserved = ["100RICOH/R0000230.JPG"], ["100RICOH/R0000230.DNG", *list(new)[1:]]
+        gr.reserved.insert(0, "100RICOH/R0000124.JPG")   # still open, but copied earlier
+        await act(lambda: api.start("inspect"))
+        assert "5 open en 1 als overgezet" in api.result, api.result
+        assert set(gr.other) == {"GET", "POST"} and len(gr.reserved) == 5
+        store.camera_list = True
+        assert "3 nieuwe" in await act(lambda: api.automatic(True))   # does not ask
+        assert (media / "100RICOH/R0000231.JPG").exists()
+        assert not (media / "100RICOH/R0000230.JPG").exists()
+        assert gr.done == ["100RICOH/R0000230.JPG", *list(new)[1:]]
+        assert gr.reserved == ["100RICOH/R0000124.JPG", "100RICOH/R0000230.DNG"]
+        gr.files["100RICOH/R0000240.JPG"], gr.refuse_mark = b"q", True
+        gr.reserved.append("100RICOH/R0000240.JPG")
+        assert "1 nieuwe" in (await sync())["result"]    # refusal: photo is kept
+        assert "Geen nieuwe" in (await sync())["result"]  # and not copied twice
+        store.camera_list = False
+
         mode.value = bytes([0])                          # person is taking photos
         await web.post("/api/run/sync")
         await asyncio.sleep(1.5)
         s = await (await web.get("/api/state")).json()
         assert "opnamestand" in s["result"], s
-        assert set(gr.other) == {"GET", "POST"}
         state = json.loads(seen["gr_sync/state"])
-        assert state["photos"] == 1 and state["battery"] == "Vol" and "T" in state["last_sync"], state
+        assert state["photos"] == 0 and state["battery"] == "Vol" and "T" in state["last_sync"], state
         assert state["status"].startswith("Mislukt")
         assert len(json.loads(seen["homeassistant/device/gr_sync/config"])["cmps"]) == 8
         assert seen["gr_sync/online"] == "online"

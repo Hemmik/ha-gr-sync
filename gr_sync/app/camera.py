@@ -223,6 +223,11 @@ class Camera:
         self.on_update(waiting=new)
         return tr("%d new on the camera: copy or skip?", new) if new else tr("No new photos")
 
+    async def inspect(self) -> str:
+        total, waiting, done = await self._connected(self.store.inspect)
+        return tr("%d files on the camera; on its transfer list %d waiting and %d transferred",
+                  total, waiting, done)
+
     async def skip(self) -> str:
         if self.store.waiting():
             skipped = await self.store.skip()

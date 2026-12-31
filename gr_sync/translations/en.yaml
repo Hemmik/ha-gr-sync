@@ -8,6 +8,9 @@ configuration:
   formats:
     name: File format
     description: "jpg, dng (raw) or both. The camera itself must save that format."
+  new_photos:
+    name: What is new?
+    description: "own: the app remembers what it copied. camera: the app uses the camera's transfer list, which phone apps use too. Then turn on Auto Image Transfer on the camera."
   first_sync:
     name: First sync
     description: "new_only skips photos already on the card; everything copies them all."

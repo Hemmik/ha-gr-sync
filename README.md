@@ -30,7 +30,8 @@ The app speaks English and Dutch ([Nederlandse handleiding](gr_sync/DOCS.nl.md))
 
 ## Credits
 
-Protocol research, as credited by gr-sync: jeph/gr-photo, Grid (gridapp.eu),
+The transfer list endpoints were confirmed in [GRKit](https://github.com/ahonn/GRKit) (no code
+used). Protocol research, as credited by gr-sync: jeph/gr-photo, Grid (gridapp.eu),
 fightZy/ricoh-gr-skill and Nielk74/ricoh-gr3-android.
 
 ## Tests

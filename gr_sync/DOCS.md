@@ -70,6 +70,18 @@ waits. The sensor **Waiting photos** shows how many. Then choose:
 **Skip** also works at any other time; it then wakes the camera to see what is on it. An
 automation on the sensor can send the question to your phone.
 
+## The camera's transfer list (experimental)
+
+The camera keeps a list of photos to transfer, shared by phone apps such as Image Sync. With
+`new_photos` set to `camera`, the app copies only photos that still wait on that list, and marks
+each one as transferred afterwards. The photo stays on the card. It then no longer asks after a
+holiday.
+
+- Turn on **Auto Image Transfer** on the camera. Photos taken while it is off are not on the list.
+- A photo that this app copied no longer waits for your phone app either.
+
+**Check transfer list** on the web page shows what is on the list, without changing it.
+
 ## Battery
 
 'On anytime' slowly drains the camera's battery, and every copy takes some more. The camera only

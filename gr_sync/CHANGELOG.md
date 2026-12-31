@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- Experimental: use the camera's own transfer list (`new_photos: camera`), so photos that a phone
+  app already took are not copied again. A copied photo is marked as transferred, never deleted
+- A button to look at that list without changing anything
+
 ## 0.6.0
 
 - After an absence of two days (adjustable) the app counts new photos and waits for you to choose

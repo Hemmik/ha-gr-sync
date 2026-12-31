@@ -33,7 +33,9 @@ class FolderError(PhotoError):
 
 class PhotoStore:
     def __init__(self, target: Path, known_file: Path, formats: str = "jpg",
-                 first_sync: str = "new_only", max_photos: int = 200) -> None:
+                 first_sync: str = "new_only", max_photos: int = 200,
+                 camera_list: bool = False) -> None:
+        self.camera_list = camera_list
         self.target, self.known_file = target, known_file
         self.extensions = FORMATS[formats]
         self.first_sync, self.max_photos = first_sync, max_photos
@@ -41,6 +43,52 @@ class PhotoStore:
         self.work = known_file.with_name("download.part")
         self.network_file = known_file.with_name("network.json")
         self.waiting_file = known_file.with_name("waiting.json")
+
+    async def _transfers(self, http: aiohttp.ClientSession, status: str) -> list[str]:
+        """The camera's own transfer list, which it shares with the phone apps.
+
+        status is "untransferred" or "transferred". The camera answers in pages
+        and reports a failure as errCode in an answer with HTTP status 200.
+        """
+        found, after = [], 0
+        while True:
+            async with http.get("/v1/transfers", timeout=aiohttp.ClientTimeout(total=30), params={
+                    "status": status, "after": str(after), "limit": "100"}) as r:
+                r.raise_for_status()
+                data = await r.json(content_type=None)
+            if data.get("errCode", 200) != 200:
+                raise PhotoError(tr("The camera refused its transfer list (%s)", data.get("errCode")))
+            rows = data.get("transfers") or []
+            found += [row["filepath"] for row in rows
+                      if all(SAFE.fullmatch(part) for part in row["filepath"].split("/"))
+                      and row["filepath"].count("/") == 1]
+            last = max((int(row["index"]) for row in rows), default=after)
+            if last <= after:
+                return found
+            after = last
+
+    async def _mark(self, http: aiohttp.ClientSession, name: str) -> None:
+        """Tell the camera that a photo was transferred. The photo itself stays."""
+        try:
+            async with http.put(f"/v1/photos/{name}/transfer", data="status=transferred",
+                                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                                timeout=aiohttp.ClientTimeout(total=15)) as r:
+                r.raise_for_status()
+                code = (await r.json(content_type=None)).get("errCode", 200)
+                if code != 200:
+                    raise ValueError(f"errCode {code}")
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            log.warning("Could not mark %s as transferred: %s", name, str(err) or type(err).__name__)
+
+    async def inspect(self, http: aiohttp.ClientSession) -> tuple[int, int, int]:
+        """Look at the camera's transfer list without changing anything."""
+        listing = await self._list(http)
+        counts = []
+        for status in ("untransferred", "transferred"):
+            names = await self._transfers(http, status)
+            log.info("Camera list, %s: %d %s", status, len(names), " ".join(names[-8:]))
+            counts.append(len(names))
+        return len(listing), counts[0], counts[1]
 
     def waiting(self) -> int:
         """Photos that wait for the person to choose between copying and skipping."""
@@ -60,7 +108,11 @@ class PhotoStore:
         if known is None:
             known = set(listing) if self.first_sync == "new_only" else set()
             self._save(known)
-        new = len(self._new(listing, known))
+        new = self._new(listing, known)
+        if self.camera_list:
+            open_ = set(await self._transfers(http, "untransferred"))
+            new = [p for p in new if p in open_]
+        new = len(new)
         if new:
             self.waiting_file.write_text(json.dumps({"new": new, "listing": listing}))
         else:
@@ -154,12 +206,21 @@ class PhotoStore:
             known = set(listing) if self.first_sync == "new_only" else set()
             self._save(known)
         new = self._new(listing, known)
+        if self.camera_list:
+            open_ = set(await self._transfers(http, "untransferred"))
+            other = [p for p in new if p not in open_]
+            new = [p for p in new if p in open_]
+            if other:
+                log.info("Skipped %d not on the camera's transfer list: already transferred, "
+                         "or taken with Auto Image Transfer off", len(other))
         todo = new[: self.max_photos]
         for done, name in enumerate(todo):
             progress(done, len(todo), 0)
             await self._copy(http, name, lambda part, done=done: progress(done, len(todo), part))
             known.add(name)
             self._save(known)
+            if self.camera_list:
+                await self._mark(http, name)
         left = set(new[self.max_photos:])
         # Names gone from the camera are forgotten, so a formatted card that
         # reuses them counts as new. An empty list changes nothing: that may
